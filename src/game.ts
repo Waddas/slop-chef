@@ -77,7 +77,7 @@ export interface Save {
   sound: SoundSettings;
   /** Theme id; unset until first start picks Light or Dark from the system appearance. */
   theme?: string;
-  /** Show the terminal title bar with close, minimise and panorama buttons. */
+  /** Show the terminal title bar with close, pin and panorama buttons. */
   titleBar: boolean;
 }
 

@@ -26,6 +26,7 @@ const ART: Record<Layout, { width: number; height: number }> = {
 };
 
 interface Settings {
+  pinned: boolean;
   muted: boolean;
   panorama: boolean;
 }
@@ -48,6 +49,8 @@ let scene: SceneState | undefined;
 const game = new Game();
 const sounds = new Sounds();
 let layout: Layout = "square";
+/** Whether the window stays on top; a tray setting the title bar can toggle. */
+let pinned = true;
 const ui = new Ui(game, sounds, {
   layout: () => layout,
   setTheme: (id) => applyTheme(id),
@@ -153,10 +156,7 @@ function render(time: number) {
   ].filter(Boolean);
   $("#bonuses").textContent = bonuses.length ? `# ${bonuses.join(" · ")}` : "";
 
-  const badge = $("#badge");
-  const affordable = game.affordableUpgrades();
-  badge.hidden = affordable === 0;
-  badge.textContent = String(affordable);
+  $("#badge").hidden = game.affordableUpgrades() === 0;
 }
 
 /** Shows a speech bubble above a point in scene coordinates. */
@@ -211,10 +211,33 @@ function wireWindow() {
   $("#menu").addEventListener("click", () => (ui.isOpen ? ui.close() : ui.menu()));
   $("#dish").addEventListener("click", () => ui.nameDish());
   $("#tb-close").addEventListener("click", () => appWindow.hide());
-  $("#tb-min").addEventListener("click", () => appWindow.minimize());
+  $("#tb-pin").addEventListener("click", () => {
+    pinned = !pinned;
+    invoke("set_pinned", { pinned });
+  });
   $("#tb-pano").addEventListener("click", () => invoke("set_panorama", { panorama: layout !== "panorama" }));
+  wireTitleHints();
   wireResize();
   window.addEventListener("resize", fitScene);
+}
+
+/** Hovering a title bar button shows what it does in place of the path. */
+function wireTitleHints() {
+  const title = $("#titlebar span");
+  const path = title.textContent!;
+  const hints: [string, () => string][] = [
+    ["#tb-close", () => "hide to tray"],
+    ["#tb-pin", () => (pinned ? "unpin" : "pin on top")],
+    ["#tb-pano", () => (layout === "panorama" ? "square view" : "panorama view")],
+  ];
+  for (const [selector, hint] of hints) {
+    const button = $(selector);
+    const show = () => (title.textContent = `slop-chef — ${hint()}`);
+    button.addEventListener("mouseenter", show);
+    button.addEventListener("mouseleave", () => (title.textContent = path));
+    // Pinning keeps the pointer on the button, so show its new action; the others hide or resize the window.
+    button.addEventListener("click", () => (selector === "#tb-pin" ? show() : (title.textContent = path)));
+  }
 }
 
 /** The grip resizes in whole-pixel steps, keeping the layout's shape. */
@@ -262,6 +285,7 @@ async function main() {
   sounds.configure(game.save.sound, settings.muted);
   await listen<Settings>("settings", ({ payload }) => {
     sounds.configure(game.save.sound, payload.muted);
+    pinned = payload.pinned;
     const next = payload.panorama ? "panorama" : "square";
     if (next !== layout) applyLayout(next);
     ui.refresh();
@@ -269,6 +293,7 @@ async function main() {
   sounds.load().catch((err) => console.error("sounds failed to load", err));
   wireWindow();
   layout = settings.panorama ? "panorama" : "square";
+  pinned = settings.pinned;
   document.body.dataset.layout = layout;
   appWindow.setSize(windowSize(layout, pixelScale()));
   fitScene();

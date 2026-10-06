@@ -18,7 +18,7 @@ export interface Theme {
   string: string;
   comment: string;
   progress: string;
-  /** Title bar buttons: close, minimise, panorama. */
+  /** Title bar buttons: close, pin, panorama. */
   dots: [string, string, string];
 }
 
@@ -128,7 +128,7 @@ export function applyThemeColours(theme: Theme) {
     "--comment": theme.comment,
     "--progress": theme.progress,
     "--dot-close": theme.dots[0],
-    "--dot-min": theme.dots[1],
+    "--dot-pin": theme.dots[1],
     "--dot-pano": theme.dots[2],
   };
   for (const [name, value] of Object.entries(vars)) root.setProperty(name, value);

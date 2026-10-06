@@ -11,7 +11,7 @@
     <div id="app">
     <div id="titlebar">
       <button id="tb-close" class="dot" aria-label="Hide to tray"></button>
-      <button id="tb-min" class="dot" aria-label="Minimise"></button>
+      <button id="tb-pin" class="dot" aria-label="Pin on top"></button>
       <button id="tb-pano" class="dot" aria-label="Toggle panorama"></button>
       <span>slop-chef — ~/kitchen</span>
     </div>
@@ -40,7 +40,10 @@
     </div>
     <div id="modal" class="modal" hidden>
       <button class="box close" aria-label="Close">×</button>
-      <h2></h2>
+      <div class="head">
+        <button class="box back" aria-label="Back" hidden>‹</button>
+        <h2></h2>
+      </div>
       <div class="body"></div>
     </div>
     <div id="grip" title="Resize"></div>

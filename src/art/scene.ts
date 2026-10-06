@@ -1,4 +1,4 @@
-import { INK, PAPER, Pixels } from "./pixels.ts";
+import { INK, PAPER, PET_LINE, Pixels } from "./pixels.ts";
 import { ingredientOf, type KitchenId, type PetId } from "../data.ts";
 import { drawKitchen, drawWings } from "./kitchens.ts";
 import { HEART, PET_SPRITES, PET_ZZZ, TEACUP } from "./pets.ts";
@@ -220,13 +220,13 @@ function drawPet(px: Pixels, pet: PetState, time: number) {
   const width = sprite[0].length;
   const hop = pet.walking && Math.floor(time * 8) % 2 === 0 ? 1 : 0;
   const y = FLOOR - sprite.length - hop;
-  px.sprite(sprite, pet.x, y, pet.facingLeft);
+  px.sprite(sprite, pet.x, y, pet.facingLeft, PET_LINE);
   const ex = pet.x + (pet.facingLeft ? width - 1 - eye.x : eye.x);
   if (pet.asleep) {
-    px.rect(pet.facingLeft ? ex - 1 : ex, y + eye.y, 2, 1);
+    px.rect(pet.facingLeft ? ex - 1 : ex, y + eye.y, 2, 1, PET_LINE);
     px.sprite(PET_ZZZ, pet.x + width / 2, y - PET_ZZZ.length - 1 - Math.floor((time * 2) % 3));
   } else {
-    px.set(ex, y + eye.y, INK);
+    px.set(ex, y + eye.y, PET_LINE);
   }
   if (pet.heart !== undefined && pet.heart < 1.5) {
     px.sprite(HEART, pet.x + width / 2 - 2, y - 7 - Math.round(pet.heart * 4));
@@ -264,8 +264,8 @@ export function composePetPortrait(px: Pixels, id: PetId) {
   const { sprite, eye } = PET_SPRITES[id];
   const x = Math.floor((px.width - sprite[0].length) / 2);
   const y = px.height - sprite.length - 2;
-  px.sprite(sprite, x, y);
-  px.set(x + eye.x, y + eye.y, INK);
+  px.sprite(sprite, x, y, false, PET_LINE);
+  px.set(x + eye.x, y + eye.y, PET_LINE);
   px.line(0, px.height - 2, px.width - 1, px.height - 2);
 }
 

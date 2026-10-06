@@ -51,7 +51,8 @@ pub fn run() {
             plugin::decline_plugin,
             frontend_ready,
             settings,
-            tray::set_panorama
+            tray::set_panorama,
+            tray::set_pinned
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

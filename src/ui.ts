@@ -61,6 +61,8 @@ export class Ui {
   private modal = document.querySelector<HTMLDivElement>("#modal")!;
   private title = this.modal.querySelector("h2")!;
   private body = this.modal.querySelector<HTMLDivElement>(".body")!;
+  private backButton = this.modal.querySelector<HTMLButtonElement>(".back")!;
+  private back?: () => void;
   private toastEl = document.querySelector<HTMLDivElement>("#toast")!;
   private page?: () => Node;
   private toastTimer?: number;
@@ -73,6 +75,12 @@ export class Ui {
     this.sounds = sounds;
     this.host = host;
     this.modal.querySelector(".close")!.addEventListener("click", () => this.close());
+    this.backButton.addEventListener("click", () => this.back?.());
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !this.isOpen || e.target instanceof HTMLInputElement) return;
+      if (this.back) this.back();
+      else this.close();
+    });
     this.toastEl.querySelector(".close")!.addEventListener("click", () => (this.toastEl.hidden = true));
   }
 
@@ -110,9 +118,12 @@ export class Ui {
     this.toast(el("span", {}, el("em", {}, dish), ` earned ${formatMoney(earned)}!`));
   }
 
-  private open(title: string, page: () => Node) {
+  /** Shows a page; Back (or Esc) returns to `back`, the page it belongs under. */
+  private open(title: string, back: (() => void) | undefined, page: () => Node) {
     this.title.textContent = title;
     this.page = page;
+    this.back = back;
+    this.backButton.hidden = !back;
     this.modal.hidden = false;
     this.body.scrollTop = 0;
     this.refresh();
@@ -139,7 +150,7 @@ export class Ui {
       ["Stats", () => this.stats()],
       ["Settings", () => this.settings()],
     ];
-    this.open("Menu", () =>
+    this.open("Menu", undefined, () =>
       el(
         "div",
         { class: "menu-grid" },
@@ -152,7 +163,7 @@ export class Ui {
   }
 
   recipes() {
-    this.open("Select Recipe", () =>
+    this.open("Select Recipe", () => this.menu(), () =>
       el(
         "div",
         { class: "rows" },
@@ -179,7 +190,7 @@ export class Ui {
 
   upgrades() {
     const hint = el("div", { class: "hint" });
-    this.open("Upgrades", () => {
+    this.open("Upgrades", () => this.menu(), () => {
       const levels = this.game.save.upgrades;
       const effect: Record<string, string> = {
         stir: `${slopPerToken(levels.stir).toFixed(2)} slop per token`,
@@ -220,7 +231,7 @@ export class Ui {
   }
 
   kitchens() {
-    this.open("Kitchens", () =>
+    this.open("Kitchens", () => this.menu(), () =>
       el(
         "div",
         { class: "cards wide" },
@@ -263,7 +274,7 @@ export class Ui {
   }
 
   hats() {
-    this.open("Hats", () =>
+    this.open("Hats", () => this.menu(), () =>
       el(
         "div",
         { class: "cards grid" },
@@ -286,7 +297,7 @@ export class Ui {
   }
 
   goals() {
-    this.open("Goals", () =>
+    this.open("Goals", () => this.menu(), () =>
       el(
         "div",
         { class: "rows" },
@@ -298,13 +309,13 @@ export class Ui {
   }
 
   stats() {
-    this.open("Stats", () => {
+    this.open("Stats", () => this.menu(), () => {
       const s = this.game.save;
       const plugin = el("span", {}, "…");
       invoke<PluginStatus>("plugin_status").then((status) => {
         if (status.live) plugin.textContent = "cooking live";
         else if (status.installed) plugin.textContent = "installed";
-        else plugin.replaceChildren(el("button", { class: "box", onclick: () => this.plugin() }, "Install"));
+        else plugin.replaceChildren(el("button", { class: "box", onclick: () => this.plugin(true) }, "Install"));
       });
       const rows: [string, Child][] = [
         ["Lifetime slop", formatNumber(s.lifetimeSlop)],
@@ -322,7 +333,7 @@ export class Ui {
   }
 
   pantry() {
-    this.open("Pantry", () => {
+    this.open("Pantry", () => this.menu(), () => {
       const s = this.game.save;
       const inDish = s.dishIngredients.length;
       return el(
@@ -352,7 +363,7 @@ export class Ui {
   }
 
   pets() {
-    this.open("Pets", () => {
+    this.open("Pets", () => this.menu(), () => {
       const pets = this.game.save.pets;
       const active = pets.active;
       return el(
@@ -426,7 +437,7 @@ export class Ui {
 
   michelin() {
     let confirming = false;
-    this.open("Michelin Stars", () => {
+    this.open("Michelin Stars", () => this.menu(), () => {
       const s = this.game.save;
       const ready = this.game.canEarnStar();
       const button = el(
@@ -472,7 +483,7 @@ export class Ui {
       });
     // The layout lives with the tray settings; the page redraws when they change.
     const setLayout = (layout: Layout) => () => invoke("set_panorama", { panorama: layout === "panorama" });
-    this.open("Settings", () => {
+    this.open("Settings", () => this.menu(), () => {
       const { volume, ambient } = this.game.save.sound;
       const layout = this.host.layout();
       const { titleBar } = this.game.save;
@@ -569,7 +580,7 @@ export class Ui {
   /** Theme picker: a small slice of the kitchen in each theme's colours, light themes then dark. */
   themes() {
     const crop = { x: 40, y: 92, w: 80, h: 52 };
-    this.open("Theme", () => {
+    this.open("Theme", () => this.settings(), () => {
       const scene = new Pixels(SIZE, SIZE);
       composeScene(scene, {
         time: 1,
@@ -618,7 +629,7 @@ export class Ui {
   /** Offers three names for the dish in the pot. */
   nameDish() {
     let options = [dishName(), dishName(), dishName()];
-    this.open("Name This Dish", () =>
+    this.open("Name This Dish", undefined, () =>
       el(
         "div",
         { class: "rows" },
@@ -647,7 +658,8 @@ export class Ui {
     );
   }
 
-  plugin() {
+  /** The plugin install prompt; `fromStats` when opened from the Stats page. */
+  plugin(fromStats = false) {
     const text = el(
       "p",
       {},
@@ -676,6 +688,6 @@ export class Ui {
       later.disabled = false;
     };
     const content = el("div", {}, text, el("div", { class: "actions" }, later, install));
-    this.open("Live Cooking", () => content);
+    this.open("Live Cooking", fromStats ? () => this.stats() : undefined, () => content);
   }
 }

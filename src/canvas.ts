@@ -1,4 +1,4 @@
-import { Pixels } from "./art/pixels.ts";
+import { PET, PET_LINE, Pixels } from "./art/pixels.ts";
 
 type Rgb = [number, number, number];
 
@@ -6,6 +6,14 @@ const hexToRgb = (hex: string): Rgb => {
   const h = hex.trim().replace("#", "");
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
 };
+
+const luminance = ([r, g, b]: Rgb) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+
+/** Pet outline colour: ink, except a light pet on a dark theme gets a dark shade of its own colour. */
+function petLine(pet: Rgb | undefined, paper: Rgb, ink: Rgb): Rgb {
+  const dark = luminance(paper) < luminance(ink);
+  return pet && dark && luminance(pet) > 0.45 ? (pet.map((c) => Math.round(c * 0.4)) as Rgb) : ink;
+}
 
 /** The theme's scene colours, used for paper and ink pixels. */
 let paper: Rgb = [255, 255, 255];
@@ -33,6 +41,7 @@ export function blit(
   const image = ctx.createImageData(pixels.width, pixels.height);
   const base = scene ? [hexToRgb(scene.paper), hexToRgb(scene.ink)] : [paper, ink];
   const palette = [...base, ...accents.map(hexToRgb)];
+  palette[PET_LINE] = petLine(palette[PET], base[0], base[1]);
   const background = clearBackground ? edgePaper(pixels) : undefined;
   pixels.data.forEach((value, i) => image.data.set([...palette[value], background?.[i] ? 0 : 255], i * 4));
   ctx.putImageData(image, 0, 0);

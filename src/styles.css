@@ -10,6 +10,10 @@
   /* Transparent border around the card, leaving room for its shadow. Must match MARGIN in main.ts. */
   --margin: 14px;
   --radius: 14px;
+  /* Menu text sizes: they scale with the window but never shrink below a readable size. */
+  --text: max(12px, 3.6vmin);
+  --text-small: max(10px, 2.9vmin);
+  --gap: max(6px, 2vmin);
 }
 
 @font-face {
@@ -73,7 +77,7 @@ body {
   image-rendering: pixelated;
 }
 
-/* Terminal title bar: close (hide to tray), minimise, panorama. */
+/* Terminal title bar: close (hide to tray), pin on top, panorama. */
 #titlebar {
   position: fixed;
   top: 0;
@@ -115,8 +119,8 @@ body[data-title-bar="true"] #titlebar {
   background: var(--dot-close);
 }
 
-#tb-min {
-  background: var(--dot-min);
+#tb-pin {
+  background: var(--dot-pin);
 }
 
 #tb-pano {
@@ -189,30 +193,30 @@ header {
   cursor: default;
 }
 
+/* Borderless like an IDE toolbar button; the frame and fill appear on hover. */
 #menu {
   position: relative;
   width: 9vmin;
   height: 7vmin;
   font-size: 3.4vmin;
   line-height: 1;
-  background: var(--chrome);
+  border-color: transparent;
 }
 
+#menu:hover {
+  background: var(--chrome);
+  border-color: var(--border);
+}
+
+/* A dot in the menu button's corner when an upgrade is affordable. */
 #badge {
   position: absolute;
-  top: -1.6vmin;
-  right: -1.6vmin;
-  min-width: 3.6vmin;
-  height: 3.6vmin;
-  padding: 0 0.8vmin;
-  box-sizing: border-box;
-  border-radius: 1.8vmin;
-  background: #b5463c;
-  color: #fff4ec;
-  font-size: 2.2vmin;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
+  top: 1vmin;
+  right: 1.4vmin;
+  width: 1.5vmin;
+  height: 1.5vmin;
+  border-radius: 50%;
+  background: var(--prompt);
 }
 
 #badge[hidden] {
@@ -259,7 +263,7 @@ header {
   max-height: 72vmin;
   display: flex;
   flex-direction: column;
-  padding: 4vmin 5vmin;
+  padding: max(8px, 4vmin) max(10px, 5vmin);
   background: var(--paper);
   border: 1px solid var(--border);
   border-radius: 1.6vmin;
@@ -279,14 +283,45 @@ header {
 
 #toast p {
   margin: 0;
-  font-size: 3.8vmin;
+  font-size: var(--text);
 }
 
-/* Page titles read like a command: "❯ upgrades". */
+/* Page header: an optional back button, then the title read like a command: "❯ upgrades". */
+.modal .head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  margin: 0 0 max(6px, 3vmin);
+  padding-right: max(24px, 7vmin);
+}
+
+.modal .back {
+  width: max(22px, 6vmin);
+  height: max(22px, 6vmin);
+  font-size: max(15px, 4.4vmin);
+  flex: none;
+  /* Borderless like the menu button. */
+  border-color: transparent;
+}
+
+.modal .back[hidden] {
+  display: none;
+}
+
+.modal .back:hover {
+  background: var(--chrome);
+  border-color: var(--border);
+}
+
+/* The back arrow takes the prompt's place. */
+.modal .back:not([hidden]) + h2::before {
+  content: none;
+}
+
 .modal h2 {
-  margin: 0 0 3vmin;
+  margin: 0;
   font-weight: 700;
-  font-size: 4vmin;
+  font-size: max(13px, 4vmin);
   text-transform: lowercase;
 }
 
@@ -297,21 +332,21 @@ header {
 
 .modal .close {
   position: absolute;
-  top: 2vmin;
-  right: 2vmin;
-  width: 6vmin;
-  height: 6vmin;
-  font-size: 4.4vmin;
+  top: max(6px, 2vmin);
+  right: max(6px, 2vmin);
+  width: max(22px, 6vmin);
+  height: max(22px, 6vmin);
+  font-size: max(15px, 4.4vmin);
 }
 
 .modal .body {
   overflow-y: auto;
   min-height: 0;
-  font-size: 3.6vmin;
+  font-size: var(--text);
 }
 
 .modal p {
-  margin: 0 0 4vmin;
+  margin: 0 0 var(--gap);
   line-height: 1.45;
 }
 
@@ -335,8 +370,8 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 2vmin;
-  padding: 1.8vmin 2vmin;
+  gap: var(--gap);
+  padding: max(5px, 1.8vmin) var(--gap);
   border: none;
   border-bottom: 1px solid var(--border);
   font: inherit;
@@ -362,29 +397,29 @@ button.row {
 }
 
 .row small {
-  font-size: 2.8vmin;
+  font-size: var(--text-small);
 }
 
 .row .box {
   min-width: 13vmin;
-  padding: 1vmin 2vmin;
+  padding: max(3px, 1vmin) var(--gap);
 }
 
 .check {
-  width: 3.6vmin;
-  height: 3.6vmin;
+  width: var(--text);
+  height: var(--text);
   border: 1px solid var(--ink);
   border-radius: 0.6vmin;
   display: grid;
   place-items: center;
   flex: none;
-  font-size: 3vmin;
+  font-size: var(--text-small);
 }
 
 .hint {
   margin-top: 3vmin;
   text-align: center;
-  font-size: 3.2vmin;
+  font-size: var(--text-small);
   min-height: 9vmin;
 }
 
@@ -428,7 +463,7 @@ button.row {
 
 .card .label {
   padding: 1.4vmin;
-  font-size: 3vmin;
+  font-size: var(--text-small);
   text-align: center;
 }
 
@@ -483,7 +518,7 @@ button.row {
   bottom: auto;
   padding: 0.5vmin 1.6vmin;
   border-radius: 1vmin;
-  font-size: 2.8vmin;
+  font-size: var(--text-small);
   font-weight: 600;
   line-height: 1.4;
   transform: rotate(-6deg);
@@ -531,8 +566,8 @@ button:focus {
 
 .row .segments .box {
   min-width: 0;
-  padding: 0.8vmin 1.6vmin;
-  font-size: 3vmin;
+  padding: max(3px, 0.8vmin) max(5px, 1.6vmin);
+  font-size: var(--text-small);
 }
 
 #bonuses {
@@ -568,8 +603,8 @@ button:focus {
 }
 
 .swatch {
-  width: 5vmin;
-  height: 5vmin;
+  width: max(14px, 5vmin);
+  height: max(14px, 5vmin);
   border: 1px solid var(--ink);
   border-radius: 1vmin;
   cursor: pointer;
@@ -604,7 +639,7 @@ button:focus {
 .modal .lead {
   margin: 0 0 3vmin;
   text-align: center;
-  font-size: 3.2vmin;
+  font-size: var(--text-small);
 }
 
 /* Panorama: a wide strip where the scene takes over; only the money and the menu stay. */
@@ -619,4 +654,19 @@ body[data-layout="panorama"] #progress {
 body[data-layout="panorama"] .modal {
   inset: 4vmin 22vw;
   max-height: 92vmin;
+}
+
+/* Small windows: the menu takes the whole card below the title bar and scrolls. */
+@media (max-height: 420px) {
+  .modal,
+  body[data-layout="panorama"] .modal {
+    inset: calc(var(--bar) + 6px) 6px 6px;
+    max-height: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .menu-grid {
+    grid-template-columns: 1fr;
+  }
 }

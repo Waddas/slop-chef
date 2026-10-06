@@ -24,8 +24,11 @@ impl Default for Settings {
     }
 }
 
-/// The tray's panorama checkbox, kept so the in-app setting can update it.
-struct PanoramaItem(CheckMenuItem<tauri::Wry>);
+/// The tray checkboxes the app can also change, kept so the tray stays in step.
+struct TrayItems {
+    pinned: CheckMenuItem<tauri::Wry>,
+    panorama: CheckMenuItem<tauri::Wry>,
+}
 
 pub fn load_settings(app: &AppHandle) -> Settings {
     app.store(STORE_PATH)
@@ -46,11 +49,20 @@ pub fn apply(window: &WebviewWindow, settings: &Settings) {
     let _ = window.set_always_on_top(settings.pinned);
 }
 
-/// Changes the layout from the app's own settings page, keeping the tray in step.
+/// Changes the layout from the app, keeping the tray in step.
 #[tauri::command]
 pub fn set_panorama(app: AppHandle, panorama: bool) {
     let settings = Settings { panorama, ..load_settings(&app) };
-    let _ = app.state::<PanoramaItem>().0.set_checked(panorama);
+    let _ = app.state::<TrayItems>().panorama.set_checked(panorama);
+    save_settings(&app, &settings);
+}
+
+/// Pins or unpins the window from the app's title bar, keeping the tray in step.
+#[tauri::command]
+pub fn set_pinned(app: AppHandle, window: WebviewWindow, pinned: bool) {
+    let settings = Settings { pinned, ..load_settings(&app) };
+    let _ = app.state::<TrayItems>().pinned.set_checked(pinned);
+    apply(&window, &settings);
     save_settings(&app, &settings);
 }
 
@@ -59,7 +71,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let pinned = CheckMenuItem::with_id(app, "pinned", "Pin on top", true, settings.pinned, None::<&str>)?;
     let muted = CheckMenuItem::with_id(app, "muted", "Mute", true, settings.muted, None::<&str>)?;
     let panorama = CheckMenuItem::with_id(app, "panorama", "Panorama view", true, settings.panorama, None::<&str>)?;
-    app.manage(PanoramaItem(panorama.clone()));
+    app.manage(TrayItems { pinned: pinned.clone(), panorama: panorama.clone() });
     let recentre = MenuItem::with_id(app, "recentre", "Bring chef back", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
@@ -74,7 +86,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             match event.id.as_ref() {
                 "quit" => app.exit(0),
                 "recentre" => {
-                    // Also undoes the title bar's hide and minimise, which leave no other way back.
+                    // Also undoes a hide (title bar) or minimise, which leave no other way back.
                     let _ = window.unminimize();
                     let _ = window.show();
                     let _ = window.center();

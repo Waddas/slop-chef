@@ -5,6 +5,8 @@ export const INK = 1;
 export const ACCENT = 2;
 export const PET = 3;
 export const KITCHEN = 4;
+/** Pet outline and eyes: ink, or a dark shade of a light pet's colour on dark themes (see `blit`). */
+export const PET_LINE = 5;
 
 /**
  * Sprites are rows of characters:
@@ -45,8 +47,8 @@ export class Pixels {
     this.data[y * this.width + x] = value;
   }
 
-  /** Draws a sprite with its top-left corner at (x, y), optionally mirrored horizontally. */
-  sprite(sprite: Sprite, x: number, y: number, flip = false) {
+  /** Draws a sprite with its top-left corner at (x, y), optionally mirrored horizontally; `#` draws `ink`. */
+  sprite(sprite: Sprite, x: number, y: number, flip = false, ink = INK) {
     x = Math.round(x);
     y = Math.round(y);
     sprite.forEach((row, dy) => {
@@ -54,7 +56,7 @@ export class Pixels {
         const px = x + (flip ? row.length - 1 - dx : dx);
         const py = y + dy;
         const c = row[dx];
-        if (c === "#") this.set(px, py, INK);
+        if (c === "#") this.set(px, py, ink);
         else if (c === "o") this.set(px, py, PAPER);
         else if (c === "c") this.set(px, py, ACCENT);
         else if (c === "p") this.set(px, py, PET);
