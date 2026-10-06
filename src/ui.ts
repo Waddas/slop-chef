@@ -62,6 +62,7 @@ export class Ui {
   private title = this.modal.querySelector("h2")!;
   private body = this.modal.querySelector<HTMLDivElement>(".body")!;
   private backButton = this.modal.querySelector<HTMLButtonElement>(".back")!;
+  private money = this.modal.querySelector<HTMLSpanElement>(".money")!;
   private back?: () => void;
   private toastEl = document.querySelector<HTMLDivElement>("#toast")!;
   private page?: () => Node;
@@ -91,6 +92,7 @@ export class Ui {
   /** Redraws the open page, keeping its scroll position. */
   refresh() {
     if (!this.page || this.modal.hidden) return;
+    this.money.textContent = formatMoney(this.game.save.money);
     const scroll = this.body.scrollTop;
     this.body.replaceChildren(this.page());
     // Card pictures fill their card; list icons stay about text height.
@@ -118,15 +120,24 @@ export class Ui {
     this.toast(el("span", {}, el("em", {}, dish), ` earned ${formatMoney(earned)}!`));
   }
 
-  /** Shows a page; Back (or Esc) returns to `back`, the page it belongs under. */
-  private open(title: string, back: (() => void) | undefined, page: () => Node) {
+  /**
+   * Shows a page; Back (or Esc) returns to `back`, the page it belongs under. `showMoney` adds the money
+   * to the header.
+   */
+  private open(title: string, back: (() => void) | undefined, page: () => Node, showMoney = false) {
     this.title.textContent = title;
     this.page = page;
     this.back = back;
     this.backButton.hidden = !back;
+    this.money.hidden = !showMoney;
     this.modal.hidden = false;
     this.body.scrollTop = 0;
     this.refresh();
+  }
+
+  /** A shop under the menu, with the money shown in the header. */
+  private openShop(title: string, page: () => Node) {
+    this.open(title, () => this.menu(), page, true);
   }
 
   /** Runs a purchase or choice, then redraws the page. */
@@ -190,7 +201,7 @@ export class Ui {
 
   upgrades() {
     const hint = el("div", { class: "hint" });
-    this.open("Upgrades", () => this.menu(), () => {
+    this.openShop("Upgrades", () => {
       const levels = this.game.save.upgrades;
       const effect: Record<string, string> = {
         stir: `${slopPerToken(levels.stir).toFixed(2)} slop per token`,
@@ -231,7 +242,7 @@ export class Ui {
   }
 
   kitchens() {
-    this.open("Kitchens", () => this.menu(), () =>
+    this.openShop("Kitchens", () =>
       el(
         "div",
         { class: "cards wide" },
@@ -274,7 +285,7 @@ export class Ui {
   }
 
   hats() {
-    this.open("Hats", () => this.menu(), () =>
+    this.openShop("Hats", () =>
       el(
         "div",
         { class: "cards grid" },
@@ -363,7 +374,7 @@ export class Ui {
   }
 
   pets() {
-    this.open("Pets", () => this.menu(), () => {
+    this.openShop("Pets", () => {
       const pets = this.game.save.pets;
       const active = pets.active;
       return el(

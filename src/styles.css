@@ -318,6 +318,16 @@ header {
   content: none;
 }
 
+.modal .money {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: max(13px, 4vmin);
+}
+
+.modal .money[hidden] {
+  display: none;
+}
+
 .modal h2 {
   margin: 0;
   font-weight: 700;
