@@ -52,6 +52,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 /** What the UI needs from the app around it. */
 export interface UiHost {
   layout: () => Layout;
+  trayMode: () => boolean;
   setTheme: (id: string) => void;
   setTitleBar: (on: boolean) => void;
 }
@@ -494,13 +495,31 @@ export class Ui {
       });
     // The layout lives with the tray settings; the page redraws when they change.
     const setLayout = (layout: Layout) => () => invoke("set_panorama", { panorama: layout === "panorama" });
+    const setTrayMode = (trayMode: boolean) => () => invoke("set_tray_mode", { trayMode });
     this.open("Settings", () => this.menu(), () => {
       const { volume, ambient } = this.game.save.sound;
       const layout = this.host.layout();
+      const trayMode = this.host.trayMode();
       const { titleBar } = this.game.save;
       return el(
         "div",
         { class: "rows" },
+        el(
+          "div",
+          { class: "row" },
+          "Mode",
+          el(
+            "span",
+            { class: "segments" },
+            ...[false, true].map((option) =>
+              el(
+                "button",
+                { class: `box${option === trayMode ? " primary" : ""}`, onclick: setTrayMode(option) },
+                option ? "Tray" : "Floating",
+              ),
+            ),
+          ),
+        ),
         el(
           "div",
           { class: "row" },
@@ -523,12 +542,14 @@ export class Ui {
           "Theme",
           el("span", {}, `${themeById(this.game.save.theme).name} ›`),
         ),
-        el(
-          "button",
-          { class: "row", onclick: this.act(() => this.host.setTitleBar(!titleBar)) },
-          "Title bar",
-          el("span", { class: "check" }, titleBar ? "✓" : ""),
-        ),
+        // Tray mode has no title bar.
+        !trayMode &&
+          el(
+            "button",
+            { class: "row", onclick: this.act(() => this.host.setTitleBar(!titleBar)) },
+            "Title bar",
+            el("span", { class: "check" }, titleBar ? "✓" : ""),
+          ),
         el(
           "div",
           { class: "row" },

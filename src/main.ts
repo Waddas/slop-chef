@@ -29,6 +29,7 @@ interface Settings {
   pinned: boolean;
   muted: boolean;
   panorama: boolean;
+  trayMode: boolean;
 }
 /** Smallest card height, in CSS pixels. */
 const MIN_HEIGHT = 140;
@@ -51,17 +52,22 @@ const sounds = new Sounds();
 let layout: Layout = "square";
 /** Whether the window stays on top; a tray setting the title bar can toggle. */
 let pinned = true;
+/** Tray mode: the window opens from the tray icon, anchored to it, without a title bar. */
+let trayMode = false;
 const ui = new Ui(game, sounds, {
   layout: () => layout,
+  trayMode: () => trayMode,
   setTheme: (id) => applyTheme(id),
-  setTitleBar: (on) => applyTitleBar(on),
+  setTitleBar: (on) => applyTitleBar(() => game.setTitleBar(on)),
 });
 const pet = new PetWalker();
 const appWindow = getCurrentWindow();
 
 const dpr = () => window.devicePixelRatio || 1;
 
-const titleBarHeight = () => (game.save.titleBar ? TITLE_BAR : 0);
+/** The title bar shows when switched on, except in tray mode. */
+const showTitleBar = () => game.save.titleBar && !trayMode;
+const titleBarHeight = () => (showTitleBar() ? TITLE_BAR : 0);
 /** Height of the card below the title bar, where the scene is drawn. */
 const stageHeight = () => app.clientHeight - titleBarHeight();
 
@@ -83,11 +89,11 @@ function applyTheme(id: string) {
   ui.refresh();
 }
 
-/** Shows or hides the title bar, keeping the art at the same pixel scale. */
-function applyTitleBar(on: boolean) {
+/** Applies a change that shows or hides the title bar, keeping the art at the same pixel scale. */
+function applyTitleBar(change: () => void) {
   const scale = pixelScale();
-  game.setTitleBar(on);
-  document.body.dataset.titleBar = String(on);
+  change();
+  document.body.dataset.titleBar = String(showTitleBar());
   appWindow.setSize(windowSize(layout, scale));
 }
 
@@ -208,7 +214,8 @@ function wireWindow() {
   document.addEventListener("mousedown", (e) => {
     const target = e.target as HTMLElement;
     if (e.button !== 0 || target.closest("button, input, .modal, #grip, #dish")) return;
-    if (!clickScene(e)) appWindow.startDragging();
+    // In tray mode the window stays anchored to the tray icon.
+    if (!clickScene(e) && !trayMode) appWindow.startDragging();
   });
   $("#menu").addEventListener("click", () => (ui.isOpen ? ui.close() : ui.menu()));
   $("#dish").addEventListener("click", () => ui.nameDish());
@@ -270,7 +277,6 @@ async function main() {
   await game.load();
   // The first start follows the system appearance; after that the saved theme sticks.
   applyTheme(game.save.theme ?? systemTheme());
-  document.body.dataset.titleBar = String(game.save.titleBar);
   game.onSold = (dish, earned) => {
     sounds.play("coins");
     ui.sold(dish, earned);
@@ -288,6 +294,7 @@ async function main() {
   await listen<Settings>("settings", ({ payload }) => {
     sounds.configure(game.save.sound, payload.muted);
     pinned = payload.pinned;
+    if (payload.trayMode !== trayMode) applyTitleBar(() => (trayMode = payload.trayMode));
     const next = payload.panorama ? "panorama" : "square";
     if (next !== layout) applyLayout(next);
     ui.refresh();
@@ -296,7 +303,9 @@ async function main() {
   wireWindow();
   layout = settings.panorama ? "panorama" : "square";
   pinned = settings.pinned;
+  trayMode = settings.trayMode;
   document.body.dataset.layout = layout;
+  document.body.dataset.titleBar = String(showTitleBar());
   appWindow.setSize(windowSize(layout, pixelScale()));
   fitScene();
   // Tokens produced while the app was closed are sent once the page is listening.

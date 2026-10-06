@@ -52,7 +52,8 @@ pub fn run() {
             frontend_ready,
             settings,
             tray::set_panorama,
-            tray::set_pinned
+            tray::set_pinned,
+            tray::set_tray_mode
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -61,8 +62,14 @@ pub fn run() {
             let handle = app.handle();
             tray::setup(handle)?;
             let window = app.get_webview_window("main").expect("main window");
-            tray::apply(&window, &tray::load_settings(handle));
+            let settings = tray::load_settings(handle);
+            tray::apply(&window, &settings);
             tray::ensure_visible(&window);
+            tray::hide_on_blur(handle, &window);
+            // The window starts hidden; tray mode keeps it so until the tray icon is clicked.
+            if !settings.tray_mode {
+                window.show()?;
+            }
             plugin::refresh_installed(handle);
             live::start(handle.clone());
             let (ready_tx, ready_rx) = mpsc::channel();

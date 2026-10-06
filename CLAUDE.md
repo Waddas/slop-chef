@@ -14,6 +14,8 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 - `cd src-tauri && cargo build` — build the backend.
 - `claude plugin validate plugin` — validate the Claude Code plugin.
 - `node scripts/preview.ts <dir>` — render scene frames to PPM for art review (convert/upscale with PIL).
+- `node scripts/icon.ts src-tauri/icons` — render the app icon and macOS tray template from the game's toque
+  and head; follow its header for `pnpm tauri icon` and clean-up.
 
 ## Layout
 
@@ -22,7 +24,9 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
   - `transcripts.rs` — fallback source: tails `<claude dir>/projects/**/*.jsonl`, per-file byte cursors in store.
   - `live.rs` — live source: axum on `127.0.0.1:47823/events`, fed by the plugin.
   - `plugin.rs` — install/detect the plugin (`claude plugin marketplace add` + `install`).
-  - `tray.rs` — tray menu + `Settings` (pinned, muted, panorama) in store `save.json`; emits `settings`.
+  - `tray.rs` — tray icon + menu, `Settings` (pinned, muted, panorama, trayMode) in store `save.json`; emits
+    `settings`. Floating vs tray mode: left click toggles the window, tray mode anchors it to the icon and hides
+    it on blur.
   - `events.rs` — the `slop` event (tokens / tool, with `session` and optional subagent `agent`).
 - `plugin/` — the Claude Code plugin (also its own marketplace); `hooks/register.ts` hooks `turn.step`.
 - `src/`
@@ -54,6 +58,10 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 - Transcripts: main transcripts write a message's lines when it finishes, each carrying final `usage`; subagent
   transcripts write per block with start-of-message usage → count `max(output_tokens, chars/4)` per message id.
 - macOS: activation policy Accessory (no dock icon); window is transparent with a 14px margin for the CSS
-  shadow (`--margin` in CSS must match `MARGIN` in `main.ts`); `resizable: false` — the grip resizes.
+  shadow (`--margin` in CSS must match `MARGIN` in `main.ts` and `tray.rs`); `resizable: false` — the grip
+  resizes. The window starts hidden (`visible: false`); setup shows it unless in tray mode.
+- macOS tray click/rect coordinates are physical px at the icon screen's scale while screens are laid out in
+  points: position the tray window in logical pixels (see `place_by_icon`).
+- The tray image is embedded with `include_image!`: touch `tray.rs` after regenerating `icons/tray.png`.
 - The plugin is read from the app data copy (`~/Library/Application Support/dev.slopchef.app/plugin`), refreshed
   at launch; users run `/reload-plugins` to pick up changes.
