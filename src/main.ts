@@ -1,0 +1,295 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { Pixels } from "./art/pixels.ts";
+import { CHEF_HEAD, composeScene, hitTest, SIZE, THROW_SECONDS, type SceneState } from "./art/scene.ts";
+import { Sounds } from "./audio.ts";
+import { blit, setSceneColours } from "./canvas.ts";
+import { applyThemeColours, systemTheme, themeById } from "./themes.ts";
+import { HATS, KITCHENS, PET_COLOURS, RUSH_BONUS, starBonus, TEA_BONUS, type Layout } from "./data.ts";
+import { Game } from "./game.ts";
+import { PetWalker } from "./pet.ts";
+import { quip } from "./quips.ts";
+import { formatMoney, formatNumber, Ui, type PluginStatus } from "./ui.ts";
+
+type SlopEvent =
+  | { kind: "tokens"; session: string; agent: string | null; tokens: number; source: string }
+  | { kind: "tool"; session: string; agent: string | null; name: string; source: string };
+
+/**
+ * Art size of each layout, in scene pixels. The panorama crops the empty wall above the kitchen
+ * and shows a little scenery either side, so the scene fills the strip.
+ */
+const ART: Record<Layout, { width: number; height: number }> = {
+  square: { width: SIZE, height: SIZE },
+  panorama: { width: 240, height: 120 },
+};
+
+interface Settings {
+  muted: boolean;
+  panorama: boolean;
+}
+/** Smallest card height, in CSS pixels. */
+const MIN_HEIGHT = 140;
+/** Transparent border around the card for its shadow; matches `--margin` in styles.css. */
+const MARGIN = 14;
+/** Height of the optional terminal title bar; matches `--bar` in styles.css. */
+const TITLE_BAR = 28;
+/** Cells in the text progress bar. */
+const BAR_CELLS = 20;
+
+const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+
+const app = $("#app");
+const canvas = $<HTMLCanvasElement>("#scene");
+const bubble = $("#bubble");
+let pixels = new Pixels(SIZE, SIZE);
+let scene: SceneState | undefined;
+const game = new Game();
+const sounds = new Sounds();
+let layout: Layout = "square";
+const ui = new Ui(game, sounds, {
+  layout: () => layout,
+  setTheme: (id) => applyTheme(id),
+  setTitleBar: (on) => applyTitleBar(on),
+});
+const pet = new PetWalker();
+const appWindow = getCurrentWindow();
+
+const dpr = () => window.devicePixelRatio || 1;
+
+const titleBarHeight = () => (game.save.titleBar ? TITLE_BAR : 0);
+/** Height of the card below the title bar, where the scene is drawn. */
+const stageHeight = () => app.clientHeight - titleBarHeight();
+
+/** Device pixels per art pixel that best fits the current stage height. */
+const pixelScale = () => Math.max(1, Math.round((stageHeight() * dpr()) / ART[layout].height));
+
+/** Window size (CSS pixels) where the layout's art is drawn at exactly `scale` device pixels per pixel. */
+function windowSize(layout: Layout, scale: number) {
+  const art = ART[layout];
+  const width = (art.width * scale) / dpr() + 2 * MARGIN;
+  return new LogicalSize(width, (art.height * scale) / dpr() + titleBarHeight() + 2 * MARGIN);
+}
+
+function applyTheme(id: string) {
+  const theme = themeById(id);
+  game.setTheme(theme.id);
+  applyThemeColours(theme);
+  setSceneColours(theme.paper, theme.ink);
+  ui.refresh();
+}
+
+/** Shows or hides the title bar, keeping the art at the same pixel scale. */
+function applyTitleBar(on: boolean) {
+  const scale = pixelScale();
+  game.setTitleBar(on);
+  document.body.dataset.titleBar = String(on);
+  appWindow.setSize(windowSize(layout, scale));
+}
+
+/** A text progress bar: full blocks, a half block, then dots. */
+function progressBar(fraction: number) {
+  const cells = Math.max(0, Math.min(1, fraction)) * BAR_CELLS;
+  const full = Math.floor(cells);
+  const half = cells - full >= 0.5 ? "▌" : "";
+  return "█".repeat(full) + half + "·".repeat(BAR_CELLS - full - half.length);
+}
+
+/** Switches layout, keeping the art at the same pixel scale. */
+function applyLayout(next: Layout) {
+  const scale = pixelScale();
+  layout = next;
+  document.body.dataset.layout = next;
+  appWindow.setSize(windowSize(next, scale));
+}
+
+/** Rebuilds the scene buffer so it covers the window at a whole-pixel scale. */
+function fitScene() {
+  const scale = pixelScale();
+  const width = Math.ceil((app.clientWidth * dpr()) / scale);
+  const height = Math.ceil((stageHeight() * dpr()) / scale);
+  if (pixels.width !== width || pixels.height !== height) pixels = new Pixels(width, height);
+  canvas.style.width = `${(width * scale) / dpr()}px`;
+  canvas.style.height = `${(height * scale) / dpr()}px`;
+}
+
+function render(time: number) {
+  const s = game.save;
+  const recipe = game.recipe;
+  const mood = game.mood();
+  const activePet = s.pets.active;
+  scene = {
+    time,
+    mood,
+    fill: s.progress / recipe.slop,
+    stirSpeed: 1 + 0.5 * Math.max(0, game.activeSessions() - 1),
+    ingredients: game.ingredients,
+    sousChefs: game.activeAgents(),
+    kitchen: s.kitchen,
+    hat: s.hat,
+    rush: game.isRush(),
+    tea: game.teaReady(),
+    pet: activePet ? pet.state(activePet, mood === "nap") : undefined,
+  };
+  composeScene(pixels, scene);
+  const hatColour = (HATS.find((h) => h.id === s.hat) ?? HATS[0]).colour;
+  const petColour = (activePet && s.pets.colours[activePet]) || PET_COLOURS[1];
+  const kitchenColour = (KITCHENS.find((k) => k.id === s.kitchen) ?? KITCHENS[0]).accent;
+  blit(canvas, pixels, [hatColour, petColour, kitchenColour]);
+
+  $("#money").textContent = formatMoney(s.money) + (s.stars ? ` ${"★".repeat(Math.min(s.stars, 5))}` : "");
+  const dish = `"${s.dish.replace(/^The /, "").toLowerCase().replaceAll(" ", "-")}"`;
+  if ($("#dish").textContent !== dish) $("#dish").textContent = dish;
+  $("#recipe").textContent = `--recipe ${recipe.id}`;
+  const fill = s.progress / recipe.slop;
+  $("#bar").textContent = progressBar(fill);
+  $("#amount").textContent = ` ${formatNumber(s.progress)}/${formatNumber(recipe.slop)} · ${Math.floor(fill * 100)}%`;
+
+  const bonuses = [
+    game.isRush() && `rush hour ×${RUSH_BONUS}`,
+    game.teaActive() && `tea ×${TEA_BONUS}`,
+    s.stars > 0 && `★ ×${starBonus(s.stars)}`,
+  ].filter(Boolean);
+  $("#bonuses").textContent = bonuses.length ? `# ${bonuses.join(" · ")}` : "";
+
+  const badge = $("#badge");
+  const affordable = game.affordableUpgrades();
+  badge.hidden = affordable === 0;
+  badge.textContent = String(affordable);
+}
+
+/** Shows a speech bubble above a point in scene coordinates. */
+let bubbleTimer = 0;
+function say(text: string, at: { x: number; y: number }) {
+  // The bubble is positioned inside the card, so offsets are relative to it.
+  const rect = canvas.getBoundingClientRect();
+  const card = app.getBoundingClientRect();
+  const scale = rect.width / pixels.width;
+  bubble.textContent = text;
+  bubble.style.left = `${rect.left - card.left + (at.x + pixels.originX) * scale}px`;
+  bubble.style.top = `${rect.top - card.top + (at.y + pixels.originY) * scale}px`;
+  bubble.hidden = false;
+  clearTimeout(bubbleTimer);
+  bubbleTimer = window.setTimeout(() => (bubble.hidden = true), 4000);
+}
+
+/** Handles a click on the scene; returns false when nothing was hit, so the window can be dragged. */
+function clickScene(e: MouseEvent) {
+  if (!scene) return false;
+  const rect = canvas.getBoundingClientRect();
+  const x = ((e.clientX - rect.left) / rect.width) * pixels.width - pixels.originX;
+  const y = ((e.clientY - rect.top) / rect.height) * pixels.height - pixels.originY;
+  switch (hitTest(scene, x, y)) {
+    case "chef":
+      say(quip(game), CHEF_HEAD);
+      return true;
+    case "tea":
+      if (game.drinkTea()) {
+        sounds.play("plop", { volume: 0.5 });
+        say(`Ahh, tea. Stirring ×${TEA_BONUS} for ten minutes!`, CHEF_HEAD);
+      }
+      return true;
+    case "pet": {
+      const id = game.save.pets.active!;
+      pet.pet();
+      const name = game.save.pets.names[id];
+      if (name) say(`${name} ♥`, { x: scene.pet!.x + 6, y: CHEF_HEAD.y + 18 });
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+function wireWindow() {
+  document.addEventListener("mousedown", (e) => {
+    const target = e.target as HTMLElement;
+    if (e.button !== 0 || target.closest("button, input, .modal, #grip, #dish")) return;
+    if (!clickScene(e)) appWindow.startDragging();
+  });
+  $("#menu").addEventListener("click", () => (ui.isOpen ? ui.close() : ui.menu()));
+  $("#dish").addEventListener("click", () => ui.nameDish());
+  $("#tb-close").addEventListener("click", () => appWindow.hide());
+  $("#tb-min").addEventListener("click", () => appWindow.minimize());
+  $("#tb-pano").addEventListener("click", () => invoke("set_panorama", { panorama: layout !== "panorama" }));
+  wireResize();
+  window.addEventListener("resize", fitScene);
+}
+
+/** The grip resizes in whole-pixel steps, keeping the layout's shape. */
+function wireResize() {
+  const grip = $("#grip");
+  let start: { x: number; y: number; height: number } | undefined;
+  let current = 0;
+  grip.addEventListener("pointerdown", (e) => {
+    grip.setPointerCapture(e.pointerId);
+    start = { x: e.screenX, y: e.screenY, height: app.clientHeight };
+    current = pixelScale();
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (!start) return;
+    const art = ART[layout];
+    const height = start.height + ((e.screenX - start.x) / (art.width / art.height) + (e.screenY - start.y)) / 2;
+    const minScale = Math.ceil((MIN_HEIGHT * dpr()) / art.height);
+    const scale = Math.max(minScale, Math.round((height * dpr()) / art.height));
+    if (scale !== current) {
+      current = scale;
+      appWindow.setSize(windowSize(layout, scale));
+    }
+  });
+  grip.addEventListener("pointerup", () => (start = undefined));
+}
+
+async function main() {
+  await game.load();
+  // The first start follows the system appearance; after that the saved theme sticks.
+  applyTheme(game.save.theme ?? systemTheme());
+  document.body.dataset.titleBar = String(game.save.titleBar);
+  game.onSold = (dish, earned) => {
+    sounds.play("coins");
+    ui.sold(dish, earned);
+    ui.refresh();
+  };
+  await listen<SlopEvent>("slop", ({ payload }) => {
+    if (payload.kind === "tokens") game.addTokens(payload.session, payload.tokens, payload.agent);
+    else {
+      game.addTool(payload.session, payload.name, payload.agent);
+      sounds.play("plop", { volume: 0.6, delay: THROW_SECONDS * 0.75 });
+    }
+  });
+  const settings = await invoke<Settings>("settings");
+  sounds.configure(game.save.sound, settings.muted);
+  await listen<Settings>("settings", ({ payload }) => {
+    sounds.configure(game.save.sound, payload.muted);
+    const next = payload.panorama ? "panorama" : "square";
+    if (next !== layout) applyLayout(next);
+    ui.refresh();
+  });
+  sounds.load().catch((err) => console.error("sounds failed to load", err));
+  wireWindow();
+  layout = settings.panorama ? "panorama" : "square";
+  document.body.dataset.layout = layout;
+  appWindow.setSize(windowSize(layout, pixelScale()));
+  fitScene();
+  // Tokens produced while the app was closed are sent once the page is listening.
+  await invoke("frontend_ready");
+
+  const status = await invoke<PluginStatus>("plugin_status");
+  if (!status.installed && !status.declined) ui.plugin();
+
+  let last = performance.now();
+  const frame = (now: number) => {
+    const dt = (now - last) / 1000;
+    last = now;
+    game.update(dt);
+    const active = game.save.pets.active;
+    if (active) pet.update(dt, active, game.mood() === "nap");
+    sounds.update(game.mood());
+    render(now / 1000);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+main();

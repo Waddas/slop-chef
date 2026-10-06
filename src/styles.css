@@ -1,0 +1,622 @@
+:root {
+  --paper: #b8c4b9;
+  --ink: #3e302b;
+  /* Theme colours (--paper, --ink, --chrome, --prompt, ...) are set by themes.ts. */
+  --muted: color-mix(in srgb, var(--ink) 50%, transparent);
+  --card: color-mix(in srgb, var(--ink) 8%, transparent);
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* Height of the optional title bar. Must match TITLE_BAR in main.ts. */
+  --bar: 0px;
+  /* Transparent border around the card, leaving room for its shadow. Must match MARGIN in main.ts. */
+  --margin: 14px;
+  --radius: 14px;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Italic.woff2") format("woff2");
+  font-style: italic;
+}
+
+body[data-title-bar="true"] {
+  --bar: 28px;
+}
+
+html {
+  height: 100%;
+  background: transparent;
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  /* Show code as typed: no "--" or "->" ligatures. */
+  font-variant-ligatures: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* The rounded card. Its transform makes it the containing block for the fixed-position HUD,
+   so everything inside is clipped to the rounded corners. */
+#app {
+  position: fixed;
+  inset: var(--margin);
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.2);
+  transform: translateZ(0);
+}
+
+#scene {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+}
+
+/* Terminal title bar: close (hide to tray), minimise, panorama. */
+#titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--bar);
+  display: none;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background: var(--chrome);
+  color: var(--chrome-text);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+body[data-title-bar="true"] #titlebar {
+  display: flex;
+}
+
+#titlebar span {
+  margin-left: 6px;
+}
+
+#titlebar .dot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  flex: none;
+  cursor: pointer;
+}
+
+#tb-close {
+  background: var(--dot-close);
+}
+
+#tb-min {
+  background: var(--dot-min);
+}
+
+#tb-pano {
+  background: var(--dot-pano);
+}
+
+.prompt {
+  color: var(--prompt);
+}
+
+.string {
+  color: var(--string);
+}
+
+.comment {
+  color: var(--comment);
+  font-style: italic;
+}
+
+.progress {
+  color: var(--progress);
+}
+
+header {
+  position: fixed;
+  top: calc(var(--bar) + 5.5vmin);
+  left: 4vmin;
+  right: 4vmin;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+#money {
+  font-size: 5.4vmin;
+  font-weight: 700;
+}
+
+/* A soft paper-coloured halo keeps the text readable over the scenery's line art. */
+#money,
+#progress {
+  text-shadow:
+    0 0 1px var(--paper),
+    0 0 2px var(--paper),
+    0 0 3px var(--paper),
+    0 0 5px var(--paper),
+    0 0 8px var(--paper);
+}
+
+.box {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 1.4vmin;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.box.primary {
+  background: var(--prompt);
+  border-color: var(--prompt);
+  color: var(--paper);
+}
+
+.box:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#menu {
+  position: relative;
+  width: 9vmin;
+  height: 7vmin;
+  font-size: 3.4vmin;
+  line-height: 1;
+  background: var(--chrome);
+}
+
+#badge {
+  position: absolute;
+  top: -1.6vmin;
+  right: -1.6vmin;
+  min-width: 3.6vmin;
+  height: 3.6vmin;
+  padding: 0 0.8vmin;
+  box-sizing: border-box;
+  border-radius: 1.8vmin;
+  background: #b5463c;
+  color: #fff4ec;
+  font-size: 2.2vmin;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+#badge[hidden] {
+  display: none;
+}
+
+/* Three tight lines under the money, clear of the kitchen walls below. */
+/* The command line under the money: a cook command, a text progress bar, bonuses as a comment. */
+#progress {
+  position: fixed;
+  top: calc(var(--bar) + 14vmin);
+  left: 4vmin;
+  right: 4vmin;
+  font-size: 3vmin;
+  line-height: 1.7;
+  pointer-events: none;
+}
+
+#progress .command {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#dish {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Block characters fill the whole line; squash the bar so it sits like a thin progress strip. */
+#bar {
+  display: inline-block;
+  transform: scaleY(0.6);
+}
+
+#menu svg {
+  width: 3.6vmin;
+  height: 3.6vmin;
+}
+
+.modal {
+  position: fixed;
+  inset: 14vmin 5vmin auto;
+  max-height: 72vmin;
+  display: flex;
+  flex-direction: column;
+  padding: 4vmin 5vmin;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 1.6vmin;
+  box-sizing: border-box;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+#toast {
+  inset: 44vmin 12vmin auto;
+  padding: 4vmin 8vmin;
+  text-align: center;
+}
+
+#toast p {
+  margin: 0;
+  font-size: 3.8vmin;
+}
+
+/* Page titles read like a command: "❯ upgrades". */
+.modal h2 {
+  margin: 0 0 3vmin;
+  font-weight: 700;
+  font-size: 4vmin;
+  text-transform: lowercase;
+}
+
+.modal h2::before {
+  content: "❯ ";
+  color: var(--prompt);
+}
+
+.modal .close {
+  position: absolute;
+  top: 2vmin;
+  right: 2vmin;
+  width: 6vmin;
+  height: 6vmin;
+  font-size: 4.4vmin;
+}
+
+.modal .body {
+  overflow-y: auto;
+  min-height: 0;
+  font-size: 3.6vmin;
+}
+
+.modal p {
+  margin: 0 0 4vmin;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 3vmin;
+}
+
+.actions .box {
+  padding: 1.4vmin 3.4vmin;
+}
+
+/* Lists: menu, recipes, upgrades, goals, stats. */
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2vmin;
+  padding: 1.8vmin 2vmin;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  font: inherit;
+  color: inherit;
+  background: none;
+  text-align: left;
+}
+
+button.row {
+  cursor: pointer;
+}
+
+.row.selected {
+  background: var(--chrome);
+  color: var(--ink);
+  border-radius: 1vmin;
+  box-shadow: inset 0.8vmin 0 0 var(--prompt);
+}
+
+.row.locked {
+  color: var(--muted);
+  cursor: default;
+}
+
+.row small {
+  font-size: 2.8vmin;
+}
+
+.row .box {
+  min-width: 13vmin;
+  padding: 1vmin 2vmin;
+}
+
+.check {
+  width: 3.6vmin;
+  height: 3.6vmin;
+  border: 1px solid var(--ink);
+  border-radius: 0.6vmin;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 3vmin;
+}
+
+.hint {
+  margin-top: 3vmin;
+  text-align: center;
+  font-size: 3.2vmin;
+  min-height: 9vmin;
+}
+
+/* Cards: kitchens and hats. */
+.cards {
+  display: grid;
+  gap: 3vmin;
+}
+
+.cards.wide {
+  grid-template-columns: 1fr;
+}
+
+.cards.grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.card {
+  position: relative;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 1.6vmin;
+  background: var(--card);
+  overflow: hidden;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+}
+
+.card.selected {
+  border: 2px solid var(--ink);
+}
+
+.card canvas {
+  margin: 0 auto;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.card .label {
+  padding: 1.4vmin;
+  font-size: 3vmin;
+  text-align: center;
+}
+
+.card .name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1vmin 2vmin;
+  background: var(--ink);
+  color: var(--paper);
+  font-style: italic;
+  border-bottom-right-radius: 1.4vmin;
+}
+
+.card .price {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  padding: 1vmin 2vmin;
+  background: var(--ink);
+  color: var(--paper);
+  border-top-left-radius: 1.4vmin;
+}
+
+/* Grid cards: a darker picture area over a lighter name strip, with a tilted price tag
+   hanging off the top-right corner. */
+.cards.grid {
+  padding-top: 2.4vmin;
+}
+
+.cards.grid .card {
+  overflow: visible;
+  background: rgba(62, 48, 43, 0.1);
+}
+
+.cards.grid .card.selected {
+  background: rgba(62, 48, 43, 0.18);
+}
+
+.cards.grid canvas {
+  margin: 3vmin auto 1vmin;
+}
+
+.cards.grid .label {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 0 0 1.4vmin 1.4vmin;
+}
+
+.cards.grid .price {
+  top: -2vmin;
+  right: 1.4vmin;
+  bottom: auto;
+  padding: 0.5vmin 1.6vmin;
+  border-radius: 1vmin;
+  font-size: 2.8vmin;
+  font-weight: 600;
+  line-height: 1.4;
+  transform: rotate(-6deg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+#grip {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.2s;
+  background: linear-gradient(135deg, transparent 50%, var(--ink) 50%);
+  border-bottom-right-radius: var(--radius);
+}
+
+body:hover #grip {
+  opacity: 0.6;
+}
+
+button:focus {
+  outline: none;
+}
+
+.card:disabled {
+  cursor: default;
+}
+
+.modal .body::-webkit-scrollbar {
+  width: 1.4vmin;
+}
+
+.modal .body::-webkit-scrollbar-thumb {
+  background: var(--ink);
+  border-radius: 1vmin;
+}
+
+.segments {
+  display: flex;
+  gap: 1vmin;
+}
+
+.row .segments .box {
+  min-width: 0;
+  padding: 0.8vmin 1.6vmin;
+  font-size: 3vmin;
+}
+
+#bonuses {
+  font-size: 3vmin;
+  font-style: italic;
+}
+
+#bubble {
+  position: fixed;
+  transform: translate(-30%, -100%);
+  max-width: 45vw;
+  padding: 1.2vmin 2.4vmin;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-radius: 1.6vmin;
+  font-size: 3.4vmin;
+  pointer-events: none;
+}
+
+#bubble[hidden] {
+  display: none;
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 3vmin;
+}
+
+.swatches {
+  display: flex;
+  gap: 1.4vmin;
+}
+
+.swatch {
+  width: 5vmin;
+  height: 5vmin;
+  border: 1px solid var(--ink);
+  border-radius: 1vmin;
+  cursor: pointer;
+  padding: 0;
+}
+
+.swatch.selected {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.row input {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 1vmin;
+  padding: 0.8vmin 1.6vmin;
+  width: 40%;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2vmin;
+}
+
+.icon canvas {
+  image-rendering: pixelated;
+}
+
+.modal .lead {
+  margin: 0 0 3vmin;
+  text-align: center;
+  font-size: 3.2vmin;
+}
+
+/* Panorama: a wide strip where the scene takes over; only the money and the menu stay. */
+body[data-layout="panorama"] #money {
+  font-size: 8vmin;
+}
+
+body[data-layout="panorama"] #progress {
+  display: none;
+}
+
+body[data-layout="panorama"] .modal {
+  inset: 4vmin 22vw;
+  max-height: 92vmin;
+}

@@ -1,0 +1,5 @@
+{
+  "name": "slop-chef",
+  "owner": { "name": "Slop Chef" },
+  "plugins": [{ "name": "slop-chef", "source": "./" }]
+}

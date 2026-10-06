@@ -1,0 +1,681 @@
+import { invoke } from "@tauri-apps/api/core";
+import { VOLUME_LEVELS, type Sounds } from "./audio.ts";
+import { Pixels } from "./art/pixels.ts";
+import { composePetPortrait, composePortrait, composeScene, PET_PORTRAIT, PORTRAIT, SIZE } from "./art/scene.ts";
+import { INGREDIENT_SPRITES } from "./art/sprites.ts";
+import { setEventPace } from "./art/kitchens.ts";
+import { fitCrisp, thumbnail } from "./canvas.ts";
+import {
+  HATS,
+  INGREDIENTS,
+  KITCHENS,
+  PET_COLOURS,
+  PETS,
+  RECIPES,
+  UPGRADES,
+  dishName,
+  flavourBonus,
+  seasoningBonus,
+  slopPerToken,
+  starBonus,
+  type Hat,
+  type Layout,
+} from "./data.ts";
+import { GOALS, type Game } from "./game.ts";
+import { THEMES, themeById } from "./themes.ts";
+
+export interface PluginStatus {
+  installed: boolean;
+  declined: boolean;
+  live: boolean;
+}
+
+const number = new Intl.NumberFormat();
+export const formatMoney = (amount: number) => `$${number.format(Math.floor(amount))}`;
+export const formatNumber = (n: number) => number.format(Math.floor(n));
+
+type Child = Node | string | null | undefined | false;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {},
+  ...children: Child[]
+) {
+  const node = document.createElement(tag);
+  const { class: className, ...rest } = props;
+  Object.assign(node, rest);
+  if (className) node.className = className;
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+
+/** What the UI needs from the app around it. */
+export interface UiHost {
+  layout: () => Layout;
+  setTheme: (id: string) => void;
+  setTitleBar: (on: boolean) => void;
+}
+
+/** The single modal the menu pages render into, plus the sale toast. */
+export class Ui {
+  private modal = document.querySelector<HTMLDivElement>("#modal")!;
+  private title = this.modal.querySelector("h2")!;
+  private body = this.modal.querySelector<HTMLDivElement>(".body")!;
+  private toastEl = document.querySelector<HTMLDivElement>("#toast")!;
+  private page?: () => Node;
+  private toastTimer?: number;
+  private game: Game;
+  private sounds: Sounds;
+  private host: UiHost;
+
+  constructor(game: Game, sounds: Sounds, host: UiHost) {
+    this.game = game;
+    this.sounds = sounds;
+    this.host = host;
+    this.modal.querySelector(".close")!.addEventListener("click", () => this.close());
+    this.toastEl.querySelector(".close")!.addEventListener("click", () => (this.toastEl.hidden = true));
+  }
+
+  get isOpen() {
+    return !this.modal.hidden;
+  }
+
+  /** Redraws the open page, keeping its scroll position. */
+  refresh() {
+    if (!this.page || this.modal.hidden) return;
+    const scroll = this.body.scrollTop;
+    this.body.replaceChildren(this.page());
+    // Card pictures fill their card; list icons stay about text height.
+    const iconSize = Math.min(window.innerWidth, window.innerHeight) * 0.05;
+    for (const canvas of this.body.querySelectorAll("canvas")) {
+      if (canvas.closest(".icon")) fitCrisp(canvas, iconSize, iconSize);
+      else fitCrisp(canvas, canvas.parentElement!.clientWidth);
+    }
+    this.body.scrollTop = scroll;
+  }
+
+  close() {
+    this.modal.hidden = true;
+    this.page = undefined;
+  }
+
+  toast(content: Node) {
+    this.toastEl.querySelector("p")!.replaceChildren(content);
+    this.toastEl.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (this.toastEl.hidden = true), 6000);
+  }
+
+  sold(dish: string, earned: number) {
+    this.toast(el("span", {}, el("em", {}, dish), ` earned ${formatMoney(earned)}!`));
+  }
+
+  private open(title: string, page: () => Node) {
+    this.title.textContent = title;
+    this.page = page;
+    this.modal.hidden = false;
+    this.body.scrollTop = 0;
+    this.refresh();
+  }
+
+  /** Runs a purchase or choice, then redraws the page. */
+  private act(action: () => void) {
+    return () => {
+      action();
+      this.refresh();
+    };
+  }
+
+  menu() {
+    const pages: [string, () => void][] = [
+      ["Recipes", () => this.recipes()],
+      ["Upgrades", () => this.upgrades()],
+      ["Pantry", () => this.pantry()],
+      ["Kitchens", () => this.kitchens()],
+      ["Hats", () => this.hats()],
+      ["Pets", () => this.pets()],
+      ["Goals", () => this.goals()],
+      ["Michelin Stars", () => this.michelin()],
+      ["Stats", () => this.stats()],
+      ["Settings", () => this.settings()],
+    ];
+    this.open("Menu", () =>
+      el(
+        "div",
+        { class: "menu-grid" },
+        ...pages.map(([name, show]) => {
+          const extra = name === "Upgrades" && this.game.affordableUpgrades() > 0 ? " •" : "";
+          return el("button", { class: "row", onclick: show }, name + extra);
+        }),
+      ),
+    );
+  }
+
+  recipes() {
+    this.open("Select Recipe", () =>
+      el(
+        "div",
+        { class: "rows" },
+        ...RECIPES.map((recipe) => {
+          const cookable = this.game.canCook(recipe);
+          const selected = recipe.id === this.game.save.recipe;
+          return el(
+            "button",
+            {
+              class: `row${selected ? " selected" : ""}${cookable ? "" : " locked"}`,
+              onclick: this.act(() => this.game.chooseRecipe(recipe)),
+            },
+            el(
+              "span",
+              {},
+              `${recipe.name} (${formatNumber(recipe.slop)} slop) `,
+              !cookable && el("small", {}, `req. Pot Size ${recipe.potSize}`),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  upgrades() {
+    const hint = el("div", { class: "hint" });
+    this.open("Upgrades", () => {
+      const levels = this.game.save.upgrades;
+      const effect: Record<string, string> = {
+        stir: `${slopPerToken(levels.stir).toFixed(2)} slop per token`,
+        seasoning: `dishes sell for ×${seasoningBonus(levels.seasoning).toFixed(1)}`,
+        potSize: `cooks up to ${RECIPES.filter((r) => this.game.canCook(r)).at(-1)!.name}`,
+      };
+      return el(
+        "div",
+        {},
+        el(
+          "div",
+          { class: "rows" },
+          ...UPGRADES.map((upgrade) => {
+            const level = levels[upgrade.id];
+            const cost = this.game.upgradeCost(upgrade.id);
+            const affordable = cost !== null && cost <= this.game.save.money;
+            const describe = () => (hint.textContent = `${upgrade.description} Now: ${effect[upgrade.id]}.`);
+            return el(
+              "div",
+              { class: "row", onmouseenter: describe },
+              cost === null ? `${upgrade.name}: ${level} (max)` : `${upgrade.name}: ${level} → ${level + 1}`,
+              cost !== null &&
+                el(
+                  "button",
+                  {
+                    class: `box${affordable ? " primary" : ""}`,
+                    disabled: !affordable,
+                    onclick: this.act(() => this.game.buyUpgrade(upgrade.id)),
+                  },
+                  formatMoney(cost),
+                ),
+            );
+          }),
+        ),
+        hint,
+      );
+    });
+  }
+
+  kitchens() {
+    this.open("Kitchens", () =>
+      el(
+        "div",
+        { class: "cards wide" },
+        ...KITCHENS.map((kitchen) => {
+          const owned = this.game.save.kitchens.includes(kitchen.id);
+          const canvas = thumbnail(SIZE, 64, [this.hat.colour, PET_COLOURS[1], kitchen.accent], (px) => {
+            const scene = new Pixels(SIZE, SIZE);
+            composeScene(scene, {
+              time: 1,
+              mood: "idle",
+              fill: 0.4,
+              stirSpeed: 1,
+              ingredients: [],
+              sousChefs: 0,
+              kitchen: kitchen.id,
+              hat: this.game.save.hat,
+              rush: false,
+              tea: false,
+            });
+            px.data.set(scene.data.subarray(SIZE * (SIZE - 64 - 14), SIZE * (SIZE - 14)));
+          });
+          return el(
+            "button",
+            {
+              class: `card${kitchen.id === this.game.save.kitchen ? " selected" : ""}`,
+              disabled: !owned && kitchen.cost > this.game.save.money,
+              onclick: this.act(() => this.game.buyKitchen(kitchen.id)),
+            },
+            canvas,
+            el("span", { class: "name" }, kitchen.name),
+            !owned && el("span", { class: "price" }, formatMoney(kitchen.cost)),
+          );
+        }),
+      ),
+    );
+  }
+
+  private get hat(): Hat {
+    return HATS.find((h) => h.id === this.game.save.hat) ?? HATS[0];
+  }
+
+  hats() {
+    this.open("Hats", () =>
+      el(
+        "div",
+        { class: "cards grid" },
+        ...HATS.map((hat) => {
+          const owned = this.game.save.hats.includes(hat.id);
+          return el(
+            "button",
+            {
+              class: `card${hat.id === this.game.save.hat ? " selected" : ""}`,
+              disabled: !owned && hat.cost > this.game.save.money,
+              onclick: this.act(() => this.game.buyHat(hat.id)),
+            },
+            thumbnail(PORTRAIT.width, PORTRAIT.height, [hat.colour], (px) => composePortrait(px, hat.id), true),
+            el("span", { class: "label" }, hat.name),
+            !owned && el("span", { class: "price" }, formatMoney(hat.cost)),
+          );
+        }),
+      ),
+    );
+  }
+
+  goals() {
+    this.open("Goals", () =>
+      el(
+        "div",
+        { class: "rows" },
+        ...GOALS.map((goal) =>
+          el("div", { class: "row" }, goal.text, el("span", { class: "check" }, goal.done(this.game.save) ? "✓" : "")),
+        ),
+      ),
+    );
+  }
+
+  stats() {
+    this.open("Stats", () => {
+      const s = this.game.save;
+      const plugin = el("span", {}, "…");
+      invoke<PluginStatus>("plugin_status").then((status) => {
+        if (status.live) plugin.textContent = "cooking live";
+        else if (status.installed) plugin.textContent = "installed";
+        else plugin.replaceChildren(el("button", { class: "box", onclick: () => this.plugin() }, "Install"));
+      });
+      const rows: [string, Child][] = [
+        ["Lifetime slop", formatNumber(s.lifetimeSlop)],
+        ["Dishes sold", formatNumber(s.dishesServed)],
+        ["Total earned", formatMoney(s.totalEarned)],
+        ["Sessions cooking", formatNumber(this.game.activeSessions())],
+        ["Live plugin", plugin],
+      ];
+      return el(
+        "div",
+        { class: "rows" },
+        ...rows.map(([label, value]) => el("div", { class: "row" }, el("span", {}, label), el("span", {}, value))),
+      );
+    });
+  }
+
+  pantry() {
+    this.open("Pantry", () => {
+      const s = this.game.save;
+      const inDish = s.dishIngredients.length;
+      return el(
+        "div",
+        {},
+        el(
+          "p",
+          { class: "lead" },
+          `This dish has ${inDish} different ${inDish === 1 ? "ingredient" : "ingredients"}: sells for ×${flavourBonus(inDish).toFixed(2)}.`,
+        ),
+        el(
+          "div",
+          { class: "rows" },
+          ...INGREDIENTS.map((ingredient) => {
+            const icon = thumbnail(7, 7, [], (px) => px.sprite(INGREDIENT_SPRITES[ingredient.id], 1, 1), true);
+            const used = s.dishIngredients.includes(ingredient.id);
+            return el(
+              "div",
+              { class: "row" },
+              el("span", { class: "icon" }, icon, el("span", {}, ingredient.name, " ", el("small", {}, ingredient.tools))),
+              el("span", {}, `${used ? "✓ " : ""}${formatNumber(s.pantry[ingredient.id] ?? 0)}`),
+            );
+          }),
+        ),
+      );
+    });
+  }
+
+  pets() {
+    this.open("Pets", () => {
+      const pets = this.game.save.pets;
+      const active = pets.active;
+      return el(
+        "div",
+        {},
+        el(
+          "div",
+          { class: "cards grid" },
+          ...PETS.map((pet) => {
+            const owned = pets.owned.includes(pet.id);
+            const colour = pets.colours[pet.id] ?? PET_COLOURS[1];
+            return el(
+              "button",
+              {
+                class: `card${pet.id === active ? " selected" : ""}`,
+                disabled: !owned && pet.cost > this.game.save.money,
+                onclick: this.act(() => this.game.choosePet(pet.id)),
+              },
+              thumbnail(
+                PET_PORTRAIT.width,
+                PET_PORTRAIT.height,
+                [this.hat.colour, colour],
+                (px) => composePetPortrait(px, pet.id),
+                true,
+              ),
+              el("span", { class: "label" }, pets.names[pet.id] || pet.name),
+              !owned && el("span", { class: "price" }, formatMoney(pet.cost)),
+            );
+          }),
+        ),
+        active &&
+          el(
+            "div",
+            { class: "rows" },
+            el(
+              "div",
+              { class: "row" },
+              "Colour",
+              el(
+                "span",
+                { class: "swatches" },
+                ...PET_COLOURS.map((colour) => {
+                  const swatch = el("button", {
+                    class: `swatch${(pets.colours[active] ?? PET_COLOURS[1]) === colour ? " selected" : ""}`,
+                    onclick: this.act(() => this.game.customisePet(active, { colour })),
+                  });
+                  swatch.style.background = colour;
+                  return swatch;
+                }),
+              ),
+            ),
+            el(
+              "div",
+              { class: "row" },
+              "Name",
+              el("input", {
+                value: pets.names[active] ?? "",
+                placeholder: PETS.find((p) => p.id === active)!.name,
+                maxLength: 20,
+                onchange: (e: Event) => {
+                  this.game.customisePet(active, { name: (e.target as HTMLInputElement).value });
+                  this.refresh();
+                },
+              }),
+            ),
+          ),
+        el("div", { class: "hint" }, active ? "Click a pet again to send it home." : "Pets keep the chef company."),
+      );
+    });
+  }
+
+  michelin() {
+    let confirming = false;
+    this.open("Michelin Stars", () => {
+      const s = this.game.save;
+      const ready = this.game.canEarnStar();
+      const button = el(
+        "button",
+        {
+          class: `box${ready ? " primary" : ""}`,
+          disabled: !ready,
+          onclick: this.act(() => {
+            if (!confirming) {
+              confirming = true;
+              return;
+            }
+            confirming = false;
+            this.game.earnStar();
+          }),
+        },
+        confirming ? "Sure? Click again" : "Sell the restaurant",
+      );
+      return el(
+        "div",
+        {},
+        el(
+          "p",
+          {},
+          `Stars: ${s.stars ? "★".repeat(s.stars) : "none yet"}. Every token makes ×${starBonus(s.stars)} slop.`,
+        ),
+        el(
+          "p",
+          {},
+          "Sell a Michelin Slop, then sell the restaurant for a star worth ×0.5 more slop forever. " +
+            "Money, upgrades and recipes start again; kitchens, hats, pets and the pantry stay.",
+        ),
+        el("div", { class: "actions" }, ready ? button : el("span", {}, "Sell a Michelin Slop first.")),
+      );
+    });
+  }
+
+  settings() {
+    const setSound = (change: Partial<typeof this.game.save.sound>) =>
+      this.act(() => {
+        this.game.setSound({ ...this.game.save.sound, ...change });
+        this.sounds.configure(this.game.save.sound);
+      });
+    // The layout lives with the tray settings; the page redraws when they change.
+    const setLayout = (layout: Layout) => () => invoke("set_panorama", { panorama: layout === "panorama" });
+    this.open("Settings", () => {
+      const { volume, ambient } = this.game.save.sound;
+      const layout = this.host.layout();
+      const { titleBar } = this.game.save;
+      return el(
+        "div",
+        { class: "rows" },
+        el(
+          "div",
+          { class: "row" },
+          "Layout",
+          el(
+            "span",
+            { class: "segments" },
+            ...(["square", "panorama"] as const).map((option) =>
+              el(
+                "button",
+                { class: `box${option === layout ? " primary" : ""}`, onclick: setLayout(option) },
+                option === "square" ? "Square" : "Panorama",
+              ),
+            ),
+          ),
+        ),
+        el(
+          "button",
+          { class: "row", onclick: () => this.themes() },
+          "Theme",
+          el("span", {}, `${themeById(this.game.save.theme).name} ›`),
+        ),
+        el(
+          "button",
+          { class: "row", onclick: this.act(() => this.host.setTitleBar(!titleBar)) },
+          "Title bar",
+          el("span", { class: "check" }, titleBar ? "✓" : ""),
+        ),
+        el(
+          "div",
+          { class: "row" },
+          "Volume",
+          el(
+            "span",
+            { class: "segments" },
+            ...VOLUME_LEVELS.map((label, level) =>
+              el("button", { class: `box${level === volume ? " primary" : ""}`, onclick: setSound({ volume: level }) }, label),
+            ),
+          ),
+        ),
+        el(
+          "button",
+          { class: "row", onclick: setSound({ ambient: !ambient }) },
+          "Bubbling while cooking",
+          el("span", { class: "check" }, ambient ? "✓" : ""),
+        ),
+        import.meta.env.DEV && this.debugRows(),
+      );
+    });
+  }
+
+  private fastEvents = false;
+
+  /** Dev builds only: shortcuts for testing kitchens, cosmetics and prestige. */
+  private debugRows() {
+    const action = (label: string, run: () => void) => el("button", { class: "box", onclick: this.act(run) }, label);
+    return el(
+      "div",
+      { class: "rows" },
+      el(
+        "div",
+        { class: "row" },
+        el("em", {}, "Debug"),
+        el(
+          "span",
+          { class: "segments" },
+          action("+$100k", () => this.game.debug("money")),
+          action("Unlock all", () => this.game.debug("unlock")),
+          action("Fill pot", () => this.game.debug("fill")),
+          action("Michelin", () => this.game.debug("michelin")),
+        ),
+      ),
+      el(
+        "button",
+        {
+          class: "row",
+          onclick: this.act(() => {
+            this.fastEvents = !this.fastEvents;
+            setEventPace(this.fastEvents ? 10 : 1);
+          }),
+        },
+        "Frequent kitchen events",
+        el("span", { class: "check" }, this.fastEvents ? "✓" : ""),
+      ),
+    );
+  }
+
+  /** Theme picker: a small slice of the kitchen in each theme's colours, light themes then dark. */
+  themes() {
+    const crop = { x: 40, y: 92, w: 80, h: 52 };
+    this.open("Theme", () => {
+      const scene = new Pixels(SIZE, SIZE);
+      composeScene(scene, {
+        time: 1,
+        mood: "idle",
+        fill: 0.4,
+        stirSpeed: 1,
+        ingredients: [],
+        sousChefs: 0,
+        kitchen: this.game.save.kitchen,
+        hat: this.game.save.hat,
+        rush: false,
+        tea: false,
+      });
+      const kitchen = KITCHENS.find((k) => k.id === this.game.save.kitchen) ?? KITCHENS[0];
+      const current = themeById(this.game.save.theme).id;
+      return el(
+        "div",
+        { class: "cards grid themes" },
+        ...THEMES.map((theme) =>
+          el(
+            "button",
+            {
+              class: `card${theme.id === current ? " selected" : ""}`,
+              onclick: this.act(() => this.host.setTheme(theme.id)),
+            },
+            thumbnail(
+              crop.w,
+              crop.h,
+              [this.hat.colour, PET_COLOURS[1], kitchen.accent],
+              (px) => {
+                for (let y = 0; y < crop.h; y++) {
+                  const from = (crop.y + y) * SIZE + crop.x;
+                  px.data.set(scene.data.subarray(from, from + crop.w), y * crop.w);
+                }
+              },
+              false,
+              theme,
+            ),
+            el("span", { class: "label" }, theme.name),
+          ),
+        ),
+      );
+    });
+  }
+
+  /** Offers three names for the dish in the pot. */
+  nameDish() {
+    let options = [dishName(), dishName(), dishName()];
+    this.open("Name This Dish", () =>
+      el(
+        "div",
+        { class: "rows" },
+        ...options.map((name) =>
+          el(
+            "button",
+            {
+              class: `row${name === this.game.save.dish ? " selected" : ""}`,
+              onclick: () => {
+                this.game.renameDish(name);
+                this.close();
+              },
+            },
+            name,
+          ),
+        ),
+        el(
+          "button",
+          {
+            class: "row",
+            onclick: this.act(() => (options = [dishName(), dishName(), dishName()])),
+          },
+          el("em", {}, "More names…"),
+        ),
+      ),
+    );
+  }
+
+  plugin() {
+    const text = el(
+      "p",
+      {},
+      "Install the Slop Chef plugin for Claude Code and the chef cooks as Claude writes. " +
+        "Without it, slop arrives from session logs in bursts.",
+    );
+    const later = el("button", { class: "box" }, "Not now");
+    const install = el("button", { class: "box primary" }, "Install");
+    later.onclick = async () => {
+      this.close();
+      await invoke("decline_plugin");
+    };
+    install.onclick = async () => {
+      install.disabled = later.disabled = true;
+      text.textContent = "Installing…";
+      try {
+        await invoke("install_plugin");
+        text.textContent = "Installed. Start a new Claude Code session, or run /reload-plugins in an open one.";
+        install.hidden = true;
+        later.textContent = "Done";
+      } catch (err) {
+        text.textContent = `Install failed: ${err}`;
+        install.textContent = "Retry";
+        install.disabled = false;
+      }
+      later.disabled = false;
+    };
+    const content = el("div", {}, text, el("div", { class: "actions" }, later, install));
+    this.open("Live Cooking", () => content);
+  }
+}

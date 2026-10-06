@@ -1,0 +1,59 @@
+# Slop Chef
+
+A desktop companion (Tauri v2, macOS + Windows): a pixel-art
+chef stirs a pot of "slop" that fills with the user's Claude Code output tokens. Idle-game loop: recipes →
+money → upgrades, kitchens, hats, pets, Michelin-star prestige. Claude Code only (no claude.ai / browser
+extension — decided).
+
+Active work and history: `.claude/tasks/slop-chef.md` (read it first).
+
+## Commands
+
+- `pnpm tauri dev` — run the app (Vite on :1420 + Rust). Rust changes rebuild/restart automatically.
+- `npx tsc --noEmit` — type-check the frontend.
+- `cd src-tauri && cargo build` — build the backend.
+- `claude plugin validate plugin` — validate the Claude Code plugin.
+- `node scripts/preview.ts <dir>` — render scene frames to PPM for art review (convert/upscale with PIL).
+
+## Layout
+
+- `src-tauri/src/`
+  - `lib.rs` — setup, `claude_dir()` (honours `CLAUDE_CONFIG_DIR`), `frontend_ready` (gates transcript catch-up).
+  - `transcripts.rs` — fallback source: tails `<claude dir>/projects/**/*.jsonl`, per-file byte cursors in store.
+  - `live.rs` — live source: axum on `127.0.0.1:47823/events`, fed by the plugin.
+  - `plugin.rs` — install/detect the plugin (`claude plugin marketplace add` + `install`).
+  - `tray.rs` — tray menu + `Settings` (pinned, muted, panorama) in store `save.json`; emits `settings`.
+  - `events.rs` — the `slop` event (tokens / tool, with `session` and optional subagent `agent`).
+- `plugin/` — the Claude Code plugin (also its own marketplace); `hooks/register.ts` hooks `turn.step`.
+- `src/`
+  - `main.ts` — boot, render loop, HUD, clicks, window sizing (whole-pixel scaling), layouts.
+  - `game.ts` — save (`game.json`, `SAVE_VERSION`), economy, goals, pets, tea, stars.
+  - `data.ts` — recipes, upgrades, kitchens, hats, pets, ingredients, bonuses (economy tuned to ~450k tokens/day).
+  - `ui.ts` — the single modal and its pages (menu, recipes, upgrades, pantry, kitchens, hats, pets, goals,
+    Michelin, stats, settings, plugin prompt, dish naming).
+  - `themes.ts` — terminal themes (14) + `applyThemeColours`; theme + title bar saved in `game.json`.
+  - `canvas.ts` — blit (palette: theme paper/ink + hat/pet/kitchen accents), thumbnails, crisp sizing.
+  - `audio.ts` — Web Audio (CC0 WAVs in `public/sounds`, credits there).
+  - `art/` — `pixels.ts` (palette-indexed buffer, sprite grid format), `sprites.ts`, `pets.ts`,
+    `kitchens.ts` (6 kitchens + panorama wings + occasional events), `scene.ts` (composition, hit tests).
+
+## Conventions
+
+- Art is drawn in code as character grids: `.` skip, `#` ink, `o` paper, `:` 50% dither, `;` 25% dither,
+  `c` hat colour, `p` pet colour, `k` kitchen accent. Palette indices: 0 paper, 1 ink, 2 hat, 3 pet, 4 kitchen.
+- Themes change only paper, ink and UI colours; hats, pets and kitchen accents keep their own colours.
+- Scene is 160×160 art pixels (`SIZE`), floor at y=142; panorama is 240×120 cropped from y=32. Everything is
+  scaled by whole device pixels — never fractional (window resizes snap to valid sizes).
+- Imports between TS files use `.ts` extensions (scripts run under node's type stripping; `erasableSyntaxOnly`).
+- Comments: concise, no change narration. Reuse existing helpers; avoid one-off abstractions.
+- Review art by rendering previews (scripts or ad-hoc node + PIL) and viewing the PNGs, not by clicking the
+  user's screen.
+
+## Gotchas
+
+- Transcripts: main transcripts write a message's lines when it finishes, each carrying final `usage`; subagent
+  transcripts write per block with start-of-message usage → count `max(output_tokens, chars/4)` per message id.
+- macOS: activation policy Accessory (no dock icon); window is transparent with a 14px margin for the CSS
+  shadow (`--margin` in CSS must match `MARGIN` in `main.ts`); `resizable: false` — the grip resizes.
+- The plugin is read from the app data copy (`~/Library/Application Support/dev.slopchef.app/plugin`), refreshed
+  at launch; users run `/reload-plugins` to pick up changes.

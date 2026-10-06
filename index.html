@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Slop Chef</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <div id="app">
+    <div id="titlebar">
+      <button id="tb-close" class="dot" aria-label="Hide to tray"></button>
+      <button id="tb-min" class="dot" aria-label="Minimise"></button>
+      <button id="tb-pano" class="dot" aria-label="Toggle panorama"></button>
+      <span>slop-chef — ~/kitchen</span>
+    </div>
+    <canvas id="scene"></canvas>
+    <header>
+      <div id="money"></div>
+      <button id="menu" class="box" aria-label="Menu">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 4.5h10M3 8h10M3 11.5h10" />
+        </svg>
+        <span id="badge" hidden></span>
+      </button>
+    </header>
+    <section id="progress">
+      <div class="command">
+        <span class="prompt">❯</span> cook <span id="dish" class="string" title="Rename this dish"></span>
+        <span id="recipe" class="comment"></span>
+      </div>
+      <div><span id="bar" class="progress"></span><span id="amount"></span></div>
+      <div id="bonuses" class="comment"></div>
+    </section>
+    <div id="bubble" hidden></div>
+    <div id="toast" class="modal" hidden>
+      <button class="box close" aria-label="Close">×</button>
+      <p></p>
+    </div>
+    <div id="modal" class="modal" hidden>
+      <button class="box close" aria-label="Close">×</button>
+      <h2></h2>
+      <div class="body"></div>
+    </div>
+    <div id="grip" title="Resize"></div>
+    </div>
+  </body>
+</html>

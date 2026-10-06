@@ -1,0 +1,5 @@
+{
+  "name": "slop-chef",
+  "version": "0.2.0",
+  "description": "Streams Claude's output to the Slop Chef desktop companion so the chef cooks live."
+}
