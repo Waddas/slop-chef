@@ -48,7 +48,7 @@ const TEA_X = 38;
 
 const FLOOR = 142;
 const PANORAMA_TOP = 32;
-const CHEF_X = 52;
+const CHEF_X = 56;
 /** The chef stands on a crate to reach into the pot. */
 const CHEF_Y = FLOOR - CRATE.length - CHEF.length;
 const POT = { cx: 92, cy: FLOOR - 18, rx: 18, ry: 10 };
@@ -84,7 +84,7 @@ export function composeScene(px: Pixels, s: SceneState) {
 function handPosition(s: SceneState) {
   if (s.mood === "nap") return { x: POT.cx - 20, y: RIM_Y - 2 };
   const angle = s.mood === "stir" ? s.time * 5 * s.stirSpeed : 0;
-  return { x: Math.round(POT.cx - 18 + Math.cos(angle) * 3), y: Math.round(RIM_Y - 4 + Math.sin(angle)) };
+  return { x: Math.round(POT.cx - 16 + Math.cos(angle) * 2), y: Math.round(RIM_Y - 3 + Math.sin(angle)) };
 }
 
 function drawPot(px: Pixels, s: SceneState, hand: { x: number; y: number }) {
@@ -118,11 +118,12 @@ function drawPot(px: Pixels, s: SceneState, hand: { x: number; y: number }) {
     for (let y = top; y < RIM_Y; y++) px.set(x, y, y === top ? INK : (x + y) % 2 ? INK : PAPER);
   }
 
-  // Ladle shaft; the part inside the pot is hidden by the rim and belly.
-  const steps = RIM_Y + 6 - hand.y;
+  // Ladle shaft, its handle poking out above the fist; the part inside the pot is hidden by the rim and belly.
+  const top = { x: hand.x - 1, y: hand.y - 4 };
+  const steps = RIM_Y + 6 - top.y;
   for (let i = 0; i <= steps; i++) {
-    const y = hand.y + i;
-    if (y < RIM_Y - 1) px.set(Math.round(hand.x + (6 * i) / steps), y, INK);
+    const y = top.y + i;
+    if (y < RIM_Y - 1) px.set(Math.round(top.x + (6 * i) / steps), y, INK);
   }
 
   // Rim.
