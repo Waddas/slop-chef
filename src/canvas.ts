@@ -48,7 +48,7 @@ export function blit(
 }
 
 /** Marks the paper pixels reachable from the buffer's edges without crossing other colours. */
-function edgePaper({ width, height, data }: Pixels) {
+export function edgePaper({ width, height, data }: Pixels) {
   const seen = new Uint8Array(width * height);
   const stack: number[] = [];
   for (let x = 0; x < width; x++) stack.push(x, (height - 1) * width + x);

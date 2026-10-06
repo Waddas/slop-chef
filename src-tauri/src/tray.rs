@@ -77,9 +77,12 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&pinned, &panorama, &muted, &separator, &recentre, &quit])?;
 
-    TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("Slop Chef")
+    // macOS tints a monochrome template to suit the menu bar; other platforms show the app icon.
+    #[cfg(target_os = "macos")]
+    let tray = TrayIconBuilder::with_id("main").icon(tauri::include_image!("icons/tray.png")).icon_as_template(true);
+    #[cfg(not(target_os = "macos"))]
+    let tray = TrayIconBuilder::with_id("main").icon(app.default_window_icon().unwrap().clone());
+    tray.tooltip("Slop Chef")
         .menu(&menu)
         .on_menu_event(move |app, event| {
             let Some(window) = app.get_webview_window("main") else { return };

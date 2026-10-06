@@ -203,6 +203,8 @@ function clickScene(e: MouseEvent) {
 }
 
 function wireWindow() {
+  // No browser context menu (Reload, Inspect Element) in the companion window.
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
   document.addEventListener("mousedown", (e) => {
     const target = e.target as HTMLElement;
     if (e.button !== 0 || target.closest("button, input, .modal, #grip, #dish")) return;

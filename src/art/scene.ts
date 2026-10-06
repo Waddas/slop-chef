@@ -160,7 +160,7 @@ function drawChef(px: Pixels, s: SceneState, hand: { x: number; y: number }) {
 }
 
 /** The chef's body, hat and eyes with the body's top-left at (x, y); arms are drawn by the caller. */
-function drawFigure(px: Pixels, x: number, y: number, hat: string, eyesClosed: boolean, bob = 0) {
+export function drawFigure(px: Pixels, x: number, y: number, hat: string, eyesClosed: boolean, bob = 0) {
   const hatSprite = HAT_SPRITES[hat] ?? HAT_SPRITES.toque;
   px.sprite(hatSprite, x, y + bob - hatSprite.length);
   px.sprite(CHEF.slice(0, CHEF_LEGS), x, y + bob);

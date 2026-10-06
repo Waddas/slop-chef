@@ -35,16 +35,13 @@ export const CHEF_LEGS = 19;
 /** Hats sit directly on top of `CHEF`, same width. `c` pixels take the hat's colour. */
 export const HAT_SPRITES: Record<string, Sprite> = {
   toque: [
-    "......######......",
-    "....##oooooo##....",
-    "...#oooooooooo#...",
+    "....###....###....",
+    "...#ooo####ooo#...",
     "..#oooooooooooo#..",
     "..#oooooooooooo#..",
-    "...#oooooooooo#...",
-    "....#oooooooo#....",
-    "....##########....",
-    "....#;;;;;;;;#....",
-    "....##########....",
+    "...##oooooooo##...",
+    "....#oo#oo#oo#....",
+    "....#oo#oo#oo#....",
   ],
   beanie: [
     "........##........",
