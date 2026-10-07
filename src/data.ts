@@ -1,3 +1,5 @@
+import type { Save } from "./game.ts";
+
 /**
  * Recipes are the "projects": fill one with slop to sell it. Bigger ones pay more per slop.
  * Tuned for a heavy user (~450k output tokens a day): first dish within ~20 active minutes,
@@ -171,3 +173,21 @@ export const PET_COLOURS = ["#3e302b", "#d6b46a", "#b5533c", "#8098b0", "#7d9a5a
 
 /** Window shapes: square, or a wide panorama strip. */
 export type Layout = "square" | "panorama";
+
+/** Milestones listed on the Goals page. */
+export const GOALS: readonly { text: string; done: (s: Save) => boolean }[] = [
+  { text: "Serve your first dish", done: (s) => s.dishesServed >= 1 },
+  { text: "Sell a Hearty Stew", done: (s) => (s.served.stew ?? 0) >= 1 },
+  { text: "Earn $10,000 in total", done: (s) => s.totalEarned >= 10_000 },
+  { text: "Adopt a pet", done: (s) => s.pets.owned.length > 0 },
+  { text: "Cook with three sessions at once", done: (s) => s.mostSessions >= RUSH_SESSIONS },
+  { text: "Earn $100,000 in total", done: (s) => s.totalEarned >= 100_000 },
+  { text: "Stock every ingredient in the pantry", done: (s) => INGREDIENTS.every((i) => (s.pantry[i.id] ?? 0) > 0) },
+  { text: "Reach Stirring Speed 10", done: (s) => s.upgrades.stir >= 10 },
+  { text: "Open every kitchen", done: (s) => s.kitchens.length === KITCHENS.length },
+  { text: "Collect every hat", done: (s) => s.hats.length === HATS.length },
+  { text: "Cook 10,000,000 slop", done: (s) => s.lifetimeSlop >= 10_000_000 },
+  { text: "Sell a Michelin Slop", done: (s) => (s.served.michelin ?? 0) >= 1 },
+  { text: "Earn your first Michelin star", done: (s) => s.stars >= 1 },
+  { text: "Earn $1,000,000 in total", done: (s) => s.totalEarned >= 1_000_000 },
+];

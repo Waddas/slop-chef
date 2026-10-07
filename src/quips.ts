@@ -23,7 +23,7 @@ const GENERAL = [
 ];
 
 /** Something for the chef to say when clicked, based on what Claude has been doing. */
-export function quip(game: Game) {
+export function quip(game: Pick<Game, "mood" | "isRush" | "recentToolNames">) {
   const mood = game.mood();
   if (mood === "nap") return pick(["Zzz… wake me when Claude's back.", "Five more minutes…", "Mmm… slop…"]);
   if (game.isRush()) return pick(["RUSH HOUR! Yes chef!", "Three pots at once?! Heard!"]);

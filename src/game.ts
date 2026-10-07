@@ -3,7 +3,6 @@ import { THROW_SECONDS, type ChefMood } from "./art/scene.ts";
 import type { SoundSettings } from "./audio.ts";
 import {
   HATS,
-  INGREDIENTS,
   KITCHENS,
   PETS,
   RECIPES,
@@ -107,23 +106,6 @@ const newSave = (): Save => ({
   sound: { volume: 2, ambient: true },
   titleBar: true,
 });
-
-export const GOALS: readonly { text: string; done: (s: Save) => boolean }[] = [
-  { text: "Serve your first dish", done: (s) => s.dishesServed >= 1 },
-  { text: "Sell a Hearty Stew", done: (s) => (s.served.stew ?? 0) >= 1 },
-  { text: "Earn $10,000 in total", done: (s) => s.totalEarned >= 10_000 },
-  { text: "Adopt a pet", done: (s) => s.pets.owned.length > 0 },
-  { text: "Cook with three sessions at once", done: (s) => s.mostSessions >= RUSH_SESSIONS },
-  { text: "Earn $100,000 in total", done: (s) => s.totalEarned >= 100_000 },
-  { text: "Stock every ingredient in the pantry", done: (s) => INGREDIENTS.every((i) => (s.pantry[i.id] ?? 0) > 0) },
-  { text: "Reach Stirring Speed 10", done: (s) => s.upgrades.stir >= 10 },
-  { text: "Open every kitchen", done: (s) => s.kitchens.length === KITCHENS.length },
-  { text: "Collect every hat", done: (s) => s.hats.length === HATS.length },
-  { text: "Cook 10,000,000 slop", done: (s) => s.lifetimeSlop >= 10_000_000 },
-  { text: "Sell a Michelin Slop", done: (s) => (s.served.michelin ?? 0) >= 1 },
-  { text: "Earn your first Michelin star", done: (s) => s.stars >= 1 },
-  { text: "Earn $1,000,000 in total", done: (s) => s.totalEarned >= 1_000_000 },
-];
 
 export interface Ingredient {
   tool: string;

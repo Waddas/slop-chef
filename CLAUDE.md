@@ -10,7 +10,8 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 ## Commands
 
 - `pnpm tauri dev` — run the app (Vite on :1420 + Rust). Rust changes rebuild/restart automatically.
-- `npx tsc --noEmit` — type-check the frontend.
+- `npx tsc --noEmit` — type-check the frontend (and the website).
+- `pnpm site` — run the marketing website (Vite on :1430); `pnpm site:build` → `website/dist` (static, relative paths).
 - `cd src-tauri && cargo build` — build the backend.
 - `claude plugin validate plugin` — validate the Claude Code plugin.
 - `node scripts/preview.ts <dir>` — render scene frames to PPM for art review (convert/upscale with PIL).
@@ -31,8 +32,8 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 - `plugin/` — the Claude Code plugin (also its own marketplace); `hooks/register.ts` hooks `turn.step`.
 - `src/`
   - `main.ts` — boot, render loop, HUD, clicks, window sizing (whole-pixel scaling), layouts.
-  - `game.ts` — save (`game.json`, `SAVE_VERSION`), economy, goals, pets, tea, stars.
-  - `data.ts` — recipes, upgrades, kitchens, hats, pets, ingredients, bonuses (economy tuned to ~450k tokens/day).
+  - `game.ts` — save (`game.json`, `SAVE_VERSION`), economy, pets, tea, stars.
+  - `data.ts` — recipes, upgrades, kitchens, hats, pets, ingredients, bonuses, goals (economy tuned to ~450k tokens/day).
   - `ui.ts` — the single modal and its pages (menu, recipes, upgrades, pantry, kitchens, hats, pets, goals,
     Michelin, stats, settings, plugin prompt, dish naming).
   - `themes.ts` — terminal themes (14) + `applyThemeColours`; theme + title bar saved in `game.json`.
@@ -40,6 +41,11 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
   - `audio.ts` — Web Audio (CC0 WAVs in `public/sounds`, credits there).
   - `art/` — `pixels.ts` (palette-indexed buffer, sprite grid format), `sprites.ts`, `pets.ts`,
     `kitchens.ts` (6 kitchens + panorama wings + occasional events), `scene.ts` (composition, hit tests).
+- `website/` — the marketing site, its own Vite root. Draws every scene live with the game's renderer
+  (`src/art`, `canvas.ts`, `themes.ts`, `data.ts`, `pet.ts`, `audio.ts`, `quips.ts`; nothing from Tauri).
+  `stage.ts` (live canvas: crops, cover sizing, faded kitchen, dither dissolve), `demo.ts` (hero: scripted
+  Claude Code session feeding the chef), `sections.ts`, `logo.ts` (pixel wordmark). Download links: `RELEASES`
+  in `main.ts`.
 
 ## Conventions
 
@@ -55,6 +61,9 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 
 ## Gotchas
 
+- Website: anything it imports from `src/` must stay free of Tauri calls at module level (it imports
+  `data.ts`, `themes.ts`, `canvas.ts`, `pet.ts`, `audio.ts`, `quips.ts` and `art/*`, never `game.ts` or `ui.ts`).
+  A crop wider than 160 needs `full` on the `Stage`; `fade` composes the scene in two other kitchens each frame.
 - Transcripts: main transcripts write a message's lines when it finishes, each carrying final `usage`; subagent
   transcripts write per block with start-of-message usage → count `max(output_tokens, chars/4)` per message id.
 - macOS: activation policy Accessory (no dock icon); window is transparent with a 14px margin for the CSS

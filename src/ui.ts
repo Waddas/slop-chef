@@ -6,6 +6,7 @@ import { INGREDIENT_SPRITES } from "./art/sprites.ts";
 import { setEventPace } from "./art/kitchens.ts";
 import { fitCrisp, thumbnail } from "./canvas.ts";
 import {
+  GOALS,
   HATS,
   INGREDIENTS,
   KITCHENS,
@@ -21,7 +22,7 @@ import {
   type Hat,
   type Layout,
 } from "./data.ts";
-import { GOALS, type Game } from "./game.ts";
+import type { Game } from "./game.ts";
 import { THEMES, themeById } from "./themes.ts";
 
 export interface PluginStatus {

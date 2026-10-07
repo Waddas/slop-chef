@@ -40,7 +40,7 @@ export class Sounds {
   async load() {
     await Promise.all(
       SOUNDS.map(async (name) => {
-        const data = await (await fetch(`/sounds/${name}.wav`)).arrayBuffer();
+        const data = await (await fetch(`${import.meta.env.BASE_URL}sounds/${name}.wav`)).arrayBuffer();
         this.buffers.set(name, await this.ctx.decodeAudioData(data));
       }),
     );

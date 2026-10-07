@@ -14,6 +14,18 @@ pnpm tauri dev
 On first launch the app offers to install its Claude Code plugin, which streams output live. Without it, the
 app reads Claude Code's session transcripts instead (updates arrive when each message finishes).
 
+## Website
+
+The marketing site lives in `website/`. Every scene on it is drawn live by the game's own renderer, and it
+offers the app's 14 themes.
+
+```sh
+pnpm site        # dev server on http://localhost:1430
+pnpm site:build  # static build in website/dist, with relative paths so it can be hosted from any folder
+```
+
+The download buttons point at `RELEASES` in `website/main.ts`; set the real URLs there once there are releases.
+
 ## Using it
 
 - **Floating** mode (default): the chef sits in his own window anywhere on the desktop; drag to move, drag the

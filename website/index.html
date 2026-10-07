@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Slop Chef — your Claude Code tokens, slow-cooked</title>
+    <meta
+      name="description"
+      content="A pixel-art desktop companion for Claude Code. Every token Claude writes fills the chef's pot; tool calls become ingredients and subagents turn up as sous-chefs. For macOS and Windows."
+    />
+    <meta property="og:title" content="Slop Chef" />
+    <meta property="og:description" content="Claude writes. The chef cooks. A pixel-art desktop companion for Claude Code." />
+    <meta name="theme-color" content="#1e1f22" />
+    <link rel="icon" type="image/png" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <nav id="nav">
+      <div class="wrap nav-inner">
+        <a class="brand" href="#top" aria-label="Slop Chef home">
+          <img data-icon alt="" width="34" height="34" />
+          <span>slop-chef</span>
+        </a>
+        <div class="nav-links">
+          <a href="#how">How it works</a>
+          <a href="#kitchens">Kitchens</a>
+          <a href="#wardrobe">Wardrobe</a>
+          <a href="#progress">Progress</a>
+          <a href="#themes">Themes</a>
+          <a href="#faq">FAQ</a>
+        </div>
+        <div class="nav-actions">
+          <div class="theme-picker">
+            <button id="theme-button" class="icon-btn" aria-haspopup="true" aria-expanded="false" aria-label="Change theme">
+              <span class="theme-dots"><i></i><i></i><i></i></span>
+              <span id="theme-name">Light</span>
+            </button>
+            <div id="theme-menu" class="popover" role="menu" hidden></div>
+          </div>
+          <a class="btn primary small" href="#download">Download</a>
+        </div>
+      </div>
+    </nav>
+
+    <main id="main">
+      <!-- Hero -->
+      <header id="top" class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow reveal"><span class="prompt">❯</span> a desktop companion for Claude Code</p>
+            <h1 class="sr-only">Slop Chef</h1>
+            <canvas id="wordmark" class="wordmark reveal" aria-hidden="true"></canvas>
+            <p class="tagline reveal">Claude writes.<br /><span class="accent">The chef cooks.</span></p>
+            <p class="lead reveal">
+              A tiny pixel-art chef lives on your desktop and stirs a pot that fills with every token Claude Code
+              writes. Tool calls become ingredients, subagents clock in as sous-chefs, and every dish you sell
+              pays for hats, pets and fancier kitchens.
+            </p>
+            <div class="cta-row reveal">
+              <a class="btn primary big" href="#download" data-download>
+                <svg class="os-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-apple" /></svg>
+                <span>Download for <b data-os>macOS</b></span>
+              </a>
+              <a class="btn big" href="#how">See how it works</a>
+            </div>
+            <p class="fine reveal"><span class="comment"># macOS &amp; Windows · works with Claude Code · runs entirely on your machine</span></p>
+          </div>
+
+          <div class="hero-visual reveal">
+            <div class="window term" id="term">
+              <div class="titlebar">
+                <span class="dots"><i></i><i></i><i></i></span>
+                <span class="title">~/acme-web — claude</span>
+                <span class="sessions" id="sessions" aria-label="Claude Code sessions"></span>
+              </div>
+              <div class="term-body" id="term-body" aria-hidden="true"></div>
+            </div>
+
+            <div class="window app" id="chef-window">
+              <div class="titlebar">
+                <span class="dots"><i></i><i></i><i></i></span>
+                <span class="title">slop-chef — ~/kitchen</span>
+              </div>
+              <div class="stage cover" id="hero-stage" tabindex="0" role="button" aria-label="The chef. Press Enter for a word from him, or to drink the tea when it's there.">
+                <canvas role="img" aria-label="The chef stirring a pot of slop"></canvas>
+                <div class="hud">
+                  <div class="hud-top">
+                    <div class="hud-money" id="hud-money">$0</div>
+                    <span class="hud-menu" aria-hidden="true">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5h10M3 8h10M3 11.5h10" /></svg>
+                      <i id="hud-badge" hidden></i>
+                    </span>
+                  </div>
+                  <div class="hud-lines">
+                    <div class="hud-cmd"><span class="prompt">❯</span> cook <span class="string" id="hud-dish"></span> <span class="comment" id="hud-recipe">--recipe gruel</span></div>
+                    <div><span class="bar" id="hud-bar"></span><span id="hud-amount"></span></div>
+                    <div class="comment" id="hud-bonuses"></div>
+                  </div>
+                </div>
+                <div class="bubble" id="hero-bubble" aria-live="polite" hidden></div>
+                <div class="toast" id="hero-toast" hidden></div>
+              </div>
+            </div>
+
+            <div class="demo-bar">
+              <span class="comment"># live demo at 40× speed · click the chef, the pet, the tea</span>
+              <button class="chip" id="sound-toggle" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sound" /></svg>
+                <span>sound off</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Sold-dish ticker -->
+      <div class="ticker" aria-hidden="true">
+        <div class="ticker-track" id="ticker"></div>
+      </div>
+
+      <!-- Stats -->
+      <section class="stats wrap" aria-label="What's in the game">
+        <div class="stat reveal"><b data-count="6">6</b><span>kitchens</span></div>
+        <div class="stat reveal"><b data-count="8">8</b><span>hats</span></div>
+        <div class="stat reveal"><b data-count="6">6</b><span>pets</span></div>
+        <div class="stat reveal"><b data-count="6">6</b><span>recipes</span></div>
+        <div class="stat reveal"><b data-count="14">14</b><span>themes</span></div>
+        <div class="stat reveal"><b>∞</b><span>slop</span></div>
+      </section>
+
+      <!-- How it works -->
+      <section id="how" class="band">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="cmd" data-type>❯ slop-chef --explain</p>
+            <h2 class="reveal">It runs on tokens. <span class="accent">Yours.</span></h2>
+            <p class="section-lead reveal">
+              Slop Chef listens to Claude Code and turns what it's doing into kitchen chaos. No setup beyond a
+              one-click plugin, and nothing to do but code.
+            </p>
+          </div>
+
+          <div class="bento">
+            <article class="tile reveal">
+              <div class="tile-art"><canvas id="art-tokens"></canvas></div>
+              <div class="tile-text">
+                <h3><span class="key">tokens</span> → slop</h3>
+                <p>Every output token Claude writes, thinking included, pours into the pot. Fill it up and the dish sells itself.</p>
+                <div class="mini-bar"><span class="bar" id="tokens-bar"></span> <span class="comment" id="tokens-count"></span></div>
+              </div>
+            </article>
+
+            <article class="tile tile-tools reveal">
+              <div class="tile-text">
+                <h3><span class="key">tool calls</span> → ingredients</h3>
+                <p>Each tool call throws something in. Mix them up: every different ingredient makes the dish sell for 4% more.</p>
+              </div>
+              <div class="tools-split">
+                <ul class="tool-list" id="tool-list"></ul>
+                <div class="tile-art"><canvas id="art-tools"></canvas></div>
+              </div>
+            </article>
+
+            <article class="tile reveal">
+              <div class="tile-art"><canvas id="art-sous"></canvas></div>
+              <div class="tile-text">
+                <h3><span class="key">subagents</span> → sous-chefs</h3>
+                <p>Spin up a subagent and a sous-chef clocks in at the prep table, chopping away and tossing in ingredients of their own.</p>
+              </div>
+            </article>
+
+            <article class="tile reveal">
+              <div class="tile-art"><canvas id="art-rush"></canvas></div>
+              <div class="tile-text">
+                <h3><span class="key">3 sessions</span> → rush hour</h3>
+                <p>Run three Claude Code sessions at once and the fire roars. The chef stirs faster and every token makes ×1.25 slop.</p>
+              </div>
+            </article>
+
+            <article class="tile reveal">
+              <div class="tile-art"><canvas id="art-nap"></canvas></div>
+              <div class="tile-text">
+                <h3><span class="key">idle</span> → nap</h3>
+                <p>When Claude goes quiet, so does the kitchen. The fire dies down and the chef dozes off. So does the cat.</p>
+              </div>
+            </article>
+
+            <article class="tile tile-row reveal">
+              <button class="tile-art clickable" type="button" aria-label="Drink the tea"><canvas id="art-tea"></canvas></button>
+              <div class="tile-text">
+                <h3><span class="key">tea</span> → ×1.15</h3>
+                <p>Now and then a cup of tea appears on the floor. Click it for ten minutes of faster slop. Go on, click it.</p>
+              </div>
+            </article>
+
+            <article class="tile tile-row reveal">
+              <button class="tile-art clickable" type="button" aria-label="Pet the dog"><canvas id="art-pet"></canvas></button>
+              <div class="tile-text">
+                <h3><span class="key">click</span> → ♥</h3>
+                <p>Click the pet and you get a heart. That's the whole feature. Name them, paint them, and they nap when the chef does.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Kitchens -->
+      <section id="kitchens">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="cmd" data-type>❯ ls ~/kitchens</p>
+            <h2 class="reveal">Six kitchens, <span class="accent">all a little bit alive.</span></h2>
+            <p class="section-lead reveal">
+              Start at home and save up for a food truck, a ship's galley, a castle or a space station. Each one has
+              its own regulars: birds, whales, pigeons, a dragon who drops by.
+            </p>
+          </div>
+
+          <div class="kitchen-show reveal">
+            <div class="window wide">
+              <div class="titlebar">
+                <span class="dots"><i></i><i></i><i></i></span>
+                <span class="title" id="kitchen-title">slop-chef — ~/kitchens/home</span>
+              </div>
+              <div class="stage framed" id="kitchen-stage" role="tabpanel"><canvas role="img" aria-label="The selected kitchen"></canvas></div>
+            </div>
+            <div class="kitchen-tabs" id="kitchen-tabs" role="tablist" aria-label="Kitchens"></div>
+            <p class="kitchen-blurb" id="kitchen-blurb"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Wardrobe -->
+      <section id="wardrobe" class="band">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="cmd" data-type>❯ wardrobe --try-on</p>
+            <h2 class="reveal">Dress for the slop <span class="accent">you want.</span></h2>
+            <p class="section-lead reveal">
+              Eight hats, from a beanie to a crown. Six pets to adopt, name, paint and pet. Try a few on.
+            </p>
+          </div>
+
+          <div class="wardrobe reveal">
+            <div class="window square">
+              <div class="titlebar">
+                <span class="dots"><i></i><i></i><i></i></span>
+                <span class="title" id="wardrobe-title">slop-chef — ~/kitchen</span>
+              </div>
+              <div class="stage framed" id="wardrobe-stage">
+                <canvas role="img" aria-label="The chef in the chosen hat with the chosen pet"></canvas>
+                <div class="bubble" id="wardrobe-bubble" aria-live="polite" hidden></div>
+              </div>
+            </div>
+            <div class="shop">
+              <div class="shop-head"><h3><span class="prompt">❯</span> hats</h3></div>
+              <div class="cards" id="hat-cards"></div>
+              <div class="shop-head">
+                <h3><span class="prompt">❯</span> pets</h3>
+                <div class="swatches" id="pet-swatches" aria-label="Pet colour"></div>
+              </div>
+              <div class="cards" id="pet-cards"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Progression -->
+      <section id="progress">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="cmd" data-type>❯ cat recipes.md</p>
+            <h2 class="reveal">From thin gruel <span class="accent">to Michelin slop.</span></h2>
+            <p class="section-lead reveal">
+              Tuned for real use: a heavy Claude Code day sells your first dish within the first twenty minutes,
+              buys a bigger pot within the week, and works towards a Michelin star over a couple of months.
+            </p>
+          </div>
+
+          <div class="progress-grid">
+            <div class="panel recipes reveal">
+              <div class="panel-head"><span class="prompt">❯</span> recipes <span class="comment"># slop to fill → sells for</span></div>
+              <ol class="recipe-list" id="recipe-list"></ol>
+            </div>
+
+            <div class="side">
+              <div class="panel reveal">
+                <div class="panel-head"><span class="prompt">❯</span> upgrades</div>
+                <ul class="upgrade-list" id="upgrade-list"></ul>
+              </div>
+              <div class="panel stars reveal">
+                <div class="panel-head"><span class="prompt">❯</span> michelin --sell-restaurant</div>
+                <div class="star-row" id="star-row" aria-hidden="true"></div>
+                <p>
+                  Sell a Michelin Slop, then sell the whole restaurant for a star. Each star is
+                  <b>×0.5 more slop, forever</b>. Money and upgrades start over; kitchens, hats, pets and the pantry stay.
+                </p>
+              </div>
+            </div>
+
+            <div class="panel goals reveal">
+              <div class="panel-head"><span class="prompt">❯</span> goals <span class="comment" id="goal-count"></span></div>
+              <ul class="goal-list" id="goal-list"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Themes -->
+      <section id="themes" class="band">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="cmd" data-type>❯ theme --list</p>
+            <h2 class="reveal">Fourteen themes. <span class="accent">Try one on this page.</span></h2>
+            <p class="section-lead reveal">
+              Match your terminal or your IDE: Light, Dark, Dracula, Nord, Gruvbox, Solarized, Monokai and a few
+              of our own. Hats, pets and kitchens keep their colours. Pick one below and watch.
+            </p>
+          </div>
+          <div class="theme-grid" id="theme-grid"></div>
+        </div>
+      </section>
+
+      <!-- Modes -->
+      <section id="modes">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="cmd" data-type>❯ slop-chef --mode</p>
+            <h2 class="reveal">On your desktop <span class="accent">or in your menu bar.</span></h2>
+            <p class="section-lead reveal">
+              Float the chef anywhere and pin him on top, or tuck him into the tray and open him with a click.
+              Stretch him into a panorama strip, resize him in crisp whole-pixel steps, mute him when you're on a call.
+            </p>
+          </div>
+
+          <div class="modes reveal">
+            <div class="segments" role="tablist" aria-label="Window mode" id="mode-tabs">
+              <button class="seg selected" data-mode="floating" role="tab" aria-selected="true">Floating</button>
+              <button class="seg" data-mode="tray" role="tab" aria-selected="false">Tray</button>
+              <button class="seg" data-mode="panorama" role="tab" aria-selected="false">Panorama</button>
+            </div>
+            <div class="desktop" id="desktop" data-mode="floating">
+              <div class="menubar">
+                <span class="menubar-left"><b>Claude Code</b><span>File</span><span>Edit</span><span>View</span></span>
+                <span class="menubar-right">
+                  <button class="tray-icon" id="tray-icon" type="button" aria-label="Slop Chef tray icon: open or close the chef"></button>
+                  <span class="clock" id="clock">09:41</span>
+                </span>
+              </div>
+              <div class="desk-term" aria-hidden="true">
+                <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span class="title">~/acme-web — claude</span></div>
+                <div class="desk-lines">
+                  <p><span class="prompt">❯</span> refactor the auth middleware</p>
+                  <p><span class="string">⏺</span> Read(src/middleware/auth.ts)</p>
+                  <p><span class="string">⏺</span> Update(src/middleware/auth.ts)</p>
+                  <p class="comment">  ⎿ +31 −48</p>
+                  <p><span class="string">⏺</span> Bash(pnpm test)</p>
+                  <p class="comment">  ⎿ 128 passed</p>
+                  <p><span class="string">⏺</span> Done. The middleware is now one function per check.</p>
+                </div>
+              </div>
+              <div class="window desk-chef" id="desk-chef">
+                <div class="titlebar">
+                  <span class="dots"><i></i><i></i><i></i></span>
+                  <span class="title">slop-chef — ~/kitchen</span>
+                </div>
+                <div class="stage cover" id="desk-stage">
+                  <canvas role="img" aria-label="The chef in a desktop window"></canvas>
+                  <div class="mini-money" id="desk-money">$1,284</div>
+                </div>
+              </div>
+            </div>
+            <p class="mode-caption" id="mode-caption"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Install -->
+      <section id="install" class="band">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="cmd" data-type>❯ install slop-chef</p>
+            <h2 class="reveal">Cooking in <span class="accent">under a minute.</span></h2>
+          </div>
+          <ol class="steps">
+            <li class="step reveal">
+              <span class="step-n">01</span>
+              <h3>Download and open</h3>
+              <p>Grab Slop Chef for macOS or Windows. The chef appears on your desktop and his icon in the menu bar or tray.</p>
+            </li>
+            <li class="step reveal">
+              <span class="step-n">02</span>
+              <h3>Add the plugin</h3>
+              <p>Click <b>Install</b> when the chef asks. It adds a tiny Claude Code plugin that streams token counts live.</p>
+              <pre class="code"><span class="prompt">❯</span> /reload-plugins</pre>
+            </li>
+            <li class="step reveal">
+              <span class="step-n">03</span>
+              <h3>Code as usual</h3>
+              <p>That's it. Use Claude Code the way you always do and the pot starts to bubble. Skip the plugin and the chef reads your session transcripts instead.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq">
+        <div class="wrap faq-grid">
+          <div>
+            <div class="section-head left">
+              <p class="cmd" data-type>❯ cat FAQ.md</p>
+              <h2 class="reveal">Questions, <span class="accent">answered.</span></h2>
+            </div>
+            <div class="privacy reveal">
+              <div class="privacy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-lock" /></svg></div>
+              <h3>Your code stays yours</h3>
+              <p>
+                The plugin sends the app counts and names: how much Claude wrote, how many tokens it used and which
+                tools it called, tagged by session. Never the text. It only talks to <code>127.0.0.1</code> on your
+                own machine. No account, no cloud, no analytics.
+              </p>
+            </div>
+          </div>
+          <div class="faq-list" id="faq-list">
+            <details class="reveal">
+              <summary>Does it cost me tokens?</summary>
+              <p>No. Slop Chef only listens. It never calls Claude, so your usage and limits are untouched.</p>
+            </details>
+            <details class="reveal">
+              <summary>Which Claude apps does it work with?</summary>
+              <p>Claude Code: the CLI, and the Code tab of the Claude desktop app, running locally on your machine. Chats on claude.ai and cloud sessions aren't counted.</p>
+            </details>
+            <details class="reveal">
+              <summary>What if I don't install the plugin?</summary>
+              <p>The chef still cooks. He reads Claude Code's session transcripts on disk instead, so the pot fills when each message finishes rather than as it streams.</p>
+            </details>
+            <details class="reveal">
+              <summary>Will he get in my way?</summary>
+              <p>Only if you want him to. Pin him on top or let him sit behind your windows, shrink him down, switch to tray mode so he only appears when you click his icon, or click the tray icon to hide him.</p>
+            </details>
+            <details class="reveal">
+              <summary>Does it count tokens from before I installed it?</summary>
+              <p>No. The kitchen opens the day you install it. Every bit of slop is earned.</p>
+            </details>
+            <details class="reveal">
+              <summary>Is there sound?</summary>
+              <p>A gentle boil while Claude works, the odd ladle clank, a plop for each ingredient and coins when a dish sells. Three volume levels, or off.</p>
+            </details>
+            <details class="reveal">
+              <summary>What is slop, exactly?</summary>
+              <p>Best not to ask. It's warm, there's a lot of it, and the critics love it.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- Download -->
+      <section id="download" class="final">
+        <div class="wrap final-copy">
+          <p class="cmd" data-type>❯ claude</p>
+          <h2 class="reveal">Claude's idle. <span class="accent">The chef's asleep.</span></h2>
+          <p class="section-lead reveal">Wake him up. Slop Chef is a small download for macOS and Windows.</p>
+          <div class="cta-row reveal" id="final-cta">
+            <a class="btn primary big" href="#" data-release="mac">
+              <svg class="os-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-apple" /></svg>
+              <span>Download for macOS</span>
+            </a>
+            <a class="btn big" href="#" data-release="windows">
+              <svg class="os-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-windows" /></svg>
+              <span>Download for Windows</span>
+            </a>
+          </div>
+          <p class="fine reveal"><span class="comment"># needs Claude Code · plugin included</span></p>
+        </div>
+        <div class="final-scene"><div class="stage cover" id="final-stage"><canvas role="img" aria-label="The chef asleep in his kitchen"></canvas></div></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <img data-icon alt="" width="28" height="28" />
+          <span><b>slop-chef</b> <span class="comment">— made with Claude Code, drawn in code</span></span>
+        </div>
+        <p class="footer-credits">
+          Sounds CC0 by Kenney, TinyWorlds and BMacZero. Type set in JetBrains Mono (OFL).<br />
+          Slop Chef is an independent project, not affiliated with or endorsed by Anthropic. Claude and Claude Code
+          are trademarks of Anthropic.
+        </p>
+      </div>
+    </footer>
+
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-apple" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M16.37 12.76c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.19-1.73-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.21 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.66-2.15.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.34-3.54ZM14.18 6.3c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23Z" />
+      </symbol>
+      <symbol id="i-windows" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M3 5.4 10.4 4.4v7.1H3V5.4Zm8.3-1.1L21 3v8.5h-9.7V4.3ZM3 12.5h7.4v7.1L3 18.6v-6.1Zm8.3 0H21V21l-9.7-1.3v-7.2Z" />
+      </symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z" />
+        <path class="waves" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6 10.5h12v9.5H6zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+        <circle cx="12" cy="15" r="1.4" fill="currentColor" />
+      </symbol>
+    </svg>
+  </body>
+</html>
