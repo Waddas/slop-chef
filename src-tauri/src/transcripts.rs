@@ -18,7 +18,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 
-use crate::events::{emit, SlopEvent, Source};
+use crate::events::{command_line, emit, SlopEvent, Source};
 use crate::live::PluginSessions;
 use crate::STORE_PATH;
 
@@ -253,6 +253,7 @@ impl Tailer {
                             session: session.clone(),
                             agent: agent.clone(),
                             name: name.to_string(),
+                            command: block["input"]["command"].as_str().map(command_line),
                             source: Source::Transcript,
                         },
                     );

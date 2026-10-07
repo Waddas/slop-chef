@@ -6,25 +6,36 @@ import { INGREDIENT_SPRITES } from "./art/sprites.ts";
 import { setEventPace } from "./art/kitchens.ts";
 import { fitCrisp, thumbnail } from "./canvas.ts";
 import {
+  ALL_RECIPES,
   GOALS,
   HATS,
   INGREDIENTS,
   KITCHENS,
+  LARDER,
+  MAX_ORDERS,
+  ORDER_BONUS,
   PET_COLOURS,
   PETS,
-  RECIPES,
+  SECRET_AGAIN,
+  SECRET_FIRST,
+  SECRETS,
+  SPECIALS,
   UPGRADES,
   dishName,
   flavourBonus,
+  michelinNeeded,
+  needsOf,
+  orderText,
   seasoningBonus,
   slopPerToken,
   starBonus,
   type Hat,
+  type IngredientId,
   type KitchenId,
   type Layout,
   type PetId,
 } from "./data.ts";
-import type { Game } from "./game.ts";
+import type { Game, Sale } from "./game.ts";
 import { THEMES, themeById } from "./themes.ts";
 
 export interface PluginStatus {
@@ -38,6 +49,8 @@ export const formatMoney = (amount: number) => `$${number.format(Math.floor(amou
 export const formatNumber = (n: number) => number.format(Math.floor(n));
 
 type Child = Node | string | null | undefined | false;
+
+const ingredientIcon = (id: IngredientId) => thumbnail(7, 7, [], (px) => px.sprite(INGREDIENT_SPRITES[id], 1, 1), true);
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -169,17 +182,18 @@ export class Ui {
     return el("div", { class: "slot" }, card, eye);
   }
 
-  toast(content: Node) {
+  toast(content: Node, ms = 6000) {
     this.toastEl.querySelector("p")!.replaceChildren(content);
     this.toastEl.hidden = false;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.toastEl.hidden = true), 6000);
+    this.toastTimer = window.setTimeout(() => (this.toastEl.hidden = true), ms);
   }
 
-  sold(dish: string, earned: number) {
+  sold(sale: Sale) {
     // The toast would cover the chef's hat.
     if (this.previewing) return;
-    this.toast(el("span", {}, el("em", {}, dish), ` earned ${formatMoney(earned)}!`));
+    const notes = sale.notes.flatMap((note) => [el("br"), el("small", {}, note)]);
+    this.toast(el("span", {}, el("em", {}, sale.dish), ` earned ${formatMoney(sale.earned)}!`, ...notes), 6000 + 2000 * sale.notes.length);
   }
 
   /**
@@ -216,6 +230,8 @@ export class Ui {
       ["Recipes", () => this.recipes()],
       ["Upgrades", () => this.upgrades()],
       ["Pantry", () => this.pantry()],
+      ["Orders", () => this.orders()],
+      ["Cookbook", () => this.cookbook()],
       ["Kitchens", () => this.kitchens()],
       ["Hats", () => this.hats()],
       ["Pets", () => this.pets()],
@@ -229,37 +245,145 @@ export class Ui {
         "div",
         { class: "menu-grid" },
         ...pages.map(([name, show]) => {
-          const extra = name === "Upgrades" && this.game.affordableUpgrades() > 0 ? " •" : "";
+          const news =
+            (name === "Upgrades" && this.game.affordableUpgrades() > 0) || (name === "Orders" && !this.game.save.ordersSeen);
+          const extra = news ? " •" : "";
           return el("button", { class: "row", onclick: show }, name + extra);
         }),
       ),
     );
   }
 
+  /** The pot's base dish and its specials; a special sets its ingredients aside and repeats while they last. */
   recipes() {
-    this.open("Select Recipe", () => this.menu(), () =>
-      el(
+    this.open("Recipes", () => this.menu(), () => {
+      const game = this.game;
+      const pot = game.save.upgrades.potSize;
+      const cooking = game.recipe;
+      const next = SPECIALS.filter((r) => r.potSize === pot + 1);
+      return el(
         "div",
-        { class: "rows" },
-        ...RECIPES.map((recipe) => {
-          const cookable = this.game.canCook(recipe);
-          const selected = recipe.id === this.game.save.recipe;
-          return el(
-            "button",
-            {
-              class: `row${selected ? " selected" : ""}${cookable ? "" : " locked"}`,
-              onclick: this.act(() => this.game.chooseRecipe(recipe)),
-            },
-            el(
-              "span",
-              {},
-              `${recipe.name} (${formatNumber(recipe.slop)} slop) `,
-              !cookable && el("small", {}, `req. Pot Size ${recipe.potSize}`),
-            ),
-          );
-        }),
-      ),
-    );
+        {},
+        el(
+          "div",
+          { class: "rows" },
+          ...[game.base, ...SPECIALS.filter((r) => r.potSize === pot)].map((recipe) => {
+            const short = game.shortfall(recipe);
+            const current = recipe.id === cooking.id;
+            return el(
+              "button",
+              {
+                class: `row${current ? " selected" : ""}${short.length ? " locked" : ""}`,
+                onclick: this.act(() => game.chooseRecipe(recipe)),
+              },
+              el(
+                "span",
+                { class: "recipe" },
+                recipe.name,
+                el(
+                  "span",
+                  { class: "needs" },
+                  ...(recipe.needs
+                    ? needsOf(recipe).map(([id, count]) => {
+                        const missing = short.find(([shortId]) => shortId === id)?.[1];
+                        return el(
+                          "span",
+                          { class: `icon${missing ? " short" : ""}` },
+                          ingredientIcon(id),
+                          formatNumber(count),
+                          !!missing && el("small", {}, `(${formatNumber(missing)} short)`),
+                        );
+                      })
+                    : [`base dish · ${formatNumber(recipe.slop)} slop`]),
+                ),
+              ),
+              el("span", { class: "recipe end" }, formatMoney(game.price(recipe)), current && el("small", {}, "cooking")),
+            );
+          }),
+        ),
+        el(
+          "p",
+          { class: "hint" },
+          "Specials take their ingredients when picked and repeat while the pantry lasts.",
+          next.length > 0 && el("br"),
+          next.length > 0 && `Pot Size ${pot + 1} adds ${next.map((r) => r.name).join(", ")}.`,
+        ),
+      );
+    });
+  }
+
+  /** Open customer orders: filling one multiplies that dish's price. */
+  orders() {
+    this.game.seeOrders();
+    this.open("Orders", () => this.menu(), () => {
+      const orders = this.game.save.orders;
+      return el(
+        "div",
+        {},
+        el(
+          "p",
+          { class: "lead" },
+          `The dish that fills an order sells for more. New orders arrive each day, up to ${MAX_ORDERS}.`,
+        ),
+        el(
+          "div",
+          { class: "rows" },
+          ...orders.map((order, index) => {
+            const recipe = order.kind === "recipe" ? ALL_RECIPES.find((r) => r.id === order.recipe) : undefined;
+            const cooking = recipe?.id === this.game.save.recipe;
+            return el(
+              "div",
+              { class: "row" },
+              el("span", {}, orderText(order), " ", el("small", {}, `×${ORDER_BONUS[order.kind]}`)),
+              el(
+                "span",
+                { class: "segments" },
+                recipe &&
+                  el(
+                    "button",
+                    {
+                      class: "box",
+                      disabled: cooking || !this.game.canCook(recipe) || !this.game.hasIngredients(recipe),
+                      onclick: this.act(() => this.game.chooseRecipe(recipe)),
+                    },
+                    cooking ? "Cooking" : "Cook",
+                  ),
+                el("button", { class: "box", title: "Discard", onclick: this.act(() => this.game.discardOrder(index)) }, "×"),
+              ),
+            );
+          }),
+        ),
+        orders.length < MAX_ORDERS && el("p", { class: "hint" }, "More orders arrive tomorrow."),
+      );
+    });
+  }
+
+  /** Secret recipes: found ones with how often they were cooked, the rest as hints. */
+  cookbook() {
+    this.open("Cookbook", () => this.menu(), () => {
+      const cookbook = this.game.save.cookbook;
+      const found = SECRETS.filter((secret) => cookbook[secret.id]).length;
+      return el(
+        "div",
+        {},
+        el(
+          "p",
+          { class: "lead" },
+          `Secret recipes are found by cooking a dish a certain way. The first time it sells for ×${SECRET_FIRST}, ` +
+            `after that ×${SECRET_AGAIN}. Found ${found} of ${SECRETS.length}.`,
+        ),
+        el(
+          "div",
+          { class: "rows" },
+          ...SECRETS.map((secret) => {
+            const times = cookbook[secret.id];
+            return times
+              ? el("div", { class: "row" }, secret.name, el("span", {}, `cooked ×${formatNumber(times)}`))
+              : el("div", { class: "row locked" }, el("span", {}, "??? ", el("small", {}, secret.hint)));
+          }),
+        ),
+      );
+    });
   }
 
   upgrades() {
@@ -269,7 +393,8 @@ export class Ui {
       const effect: Record<string, string> = {
         stir: `${slopPerToken(levels.stir).toFixed(2)} slop per token`,
         seasoning: `dishes sell for ×${seasoningBonus(levels.seasoning).toFixed(1)}`,
-        potSize: `cooks up to ${RECIPES.filter((r) => this.game.canCook(r)).at(-1)!.name}`,
+        potSize: `the base dish is ${this.game.base.name}`,
+        larder: `holds ${formatNumber(LARDER[levels.larder - 1])} of each ingredient`,
       };
       return el(
         "div",
@@ -415,25 +540,30 @@ export class Ui {
   pantry() {
     this.open("Pantry", () => this.menu(), () => {
       const s = this.game.save;
-      const inDish = s.dishIngredients.length;
+      const kinds = Object.keys(s.dishMix).length;
       return el(
         "div",
         {},
         el(
           "p",
           { class: "lead" },
-          `This dish has ${inDish} different ${inDish === 1 ? "ingredient" : "ingredients"}: sells for ×${flavourBonus(inDish).toFixed(2)}.`,
+          `The larder holds ${formatNumber(this.game.larder)} of each. This dish has ${kinds} different ` +
+            `${kinds === 1 ? "ingredient" : "ingredients"}: sells for ×${flavourBonus(kinds).toFixed(2)}.`,
         ),
         el(
           "div",
           { class: "rows" },
           ...INGREDIENTS.map((ingredient) => {
-            const icon = thumbnail(7, 7, [], (px) => px.sprite(INGREDIENT_SPRITES[ingredient.id], 1, 1), true);
-            const used = s.dishIngredients.includes(ingredient.id);
+            const used = s.dishMix[ingredient.id];
             return el(
               "div",
               { class: "row" },
-              el("span", { class: "icon" }, icon, el("span", {}, ingredient.name, " ", el("small", {}, ingredient.tools))),
+              el(
+                "span",
+                { class: "icon" },
+                ingredientIcon(ingredient.id),
+                el("span", {}, ingredient.name, " ", el("small", {}, ingredient.tools)),
+              ),
               el("span", {}, `${used ? "✓ " : ""}${formatNumber(s.pantry[ingredient.id] ?? 0)}`),
             );
           }),
@@ -523,6 +653,7 @@ export class Ui {
     this.open("Michelin Stars", () => this.menu(), () => {
       const s = this.game.save;
       const ready = this.game.canEarnStar();
+      const needed = michelinNeeded(s.stars);
       const button = el(
         "button",
         {
@@ -550,10 +681,15 @@ export class Ui {
         el(
           "p",
           {},
-          "Sell a Michelin Slop, then sell the restaurant for a star worth ×0.5 more slop forever. " +
-            "Money, upgrades and recipes start again; kitchens, hats, pets and the pantry stay.",
+          `Sell ${needed} dishes from the Michelin pot (pot size 6), then sell the restaurant for a star worth ×0.5 ` +
+            "more slop forever. Money, upgrades and recipes start again; kitchens, hats, pets, the pantry, orders " +
+            "and the cookbook stay.",
         ),
-        el("div", { class: "actions" }, ready ? button : el("span", {}, "Sell a Michelin Slop first.")),
+        el(
+          "div",
+          { class: "actions" },
+          ready ? button : el("span", {}, `Michelin dishes sold: ${Math.min(s.michelinThisRun, needed)} of ${needed}.`),
+        ),
       );
     });
   }

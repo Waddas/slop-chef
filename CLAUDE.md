@@ -29,13 +29,16 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
     `settings`. Floating vs tray mode: left click toggles the window, tray mode anchors it to the icon and hides
     it on blur.
   - `events.rs` — the `slop` event (tokens / tool, with `session` and optional subagent `agent`).
-- `plugin/` — the Claude Code plugin (also its own marketplace); `hooks/register.ts` hooks `turn.step`.
+- `plugin/` — the Claude Code plugin (also its own marketplace); `hooks/register.ts` hooks `turn.step` (a Bash tool
+  event waits for its input and carries the command's first line).
 - `src/`
   - `main.ts` — boot, render loop, HUD, clicks, window sizing (whole-pixel scaling), layouts.
-  - `game.ts` — save (`game.json`, `SAVE_VERSION`), economy, pets, tea, stars.
-  - `data.ts` — recipes, upgrades, kitchens, hats, pets, ingredients, bonuses, goals (economy tuned to ~450k tokens/day).
-  - `ui.ts` — the single modal and its pages (menu, recipes, upgrades, pantry, kitchens, hats, pets, goals,
-    Michelin, stats, settings, plugin prompt, dish naming).
+  - `game.ts` — save (`game.json`, `SAVE_VERSION`; new fields merge with defaults), economy, sales (specials,
+    secrets, orders), pets, tea, stars.
+  - `data.ts` — recipes + specials, upgrades, kitchens, hats, pets, ingredients (`ingredientOf` sorts shell
+    commands), secrets, orders, bonuses, goals (economy tuned to ~500k tokens/day, ~2.5 tool calls per 1k tokens).
+  - `ui.ts` — the single modal and its pages (menu, recipes, upgrades, pantry, orders, cookbook, kitchens, hats,
+    pets, goals, Michelin, stats, settings, plugin prompt, dish naming), shop previews.
   - `themes.ts` — terminal themes (14) + `applyThemeColours`; theme + title bar saved in `game.json`.
   - `canvas.ts` — blit (palette: theme paper/ink + hat/pet/kitchen accents), thumbnails, crisp sizing.
   - `audio.ts` — Web Audio (CC0 WAVs in `public/sounds`, credits there).

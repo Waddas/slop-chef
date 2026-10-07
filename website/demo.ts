@@ -156,8 +156,9 @@ export class Demo {
 
   private throwIn(tool: string, sous: boolean) {
     this.touch();
-    this.stage.scene = { ...this.stage.scene, ingredients: [...this.stage.scene.ingredients, { tool, age: 0, sous }] };
-    this.flavours.add(ingredientOf(tool));
+    const id = ingredientOf(tool);
+    this.stage.scene = { ...this.stage.scene, ingredients: [...this.stage.scene.ingredients, { id, age: 0, sous }] };
+    this.flavours.add(id);
     this.recentTools = [...this.recentTools.slice(1 - RECENT_TOOLS), tool];
     this.sounds?.play("plop", { volume: 0.6, delay: THROW_SECONDS * 0.75 });
   }

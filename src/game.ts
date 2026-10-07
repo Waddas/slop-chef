@@ -3,24 +3,41 @@ import { THROW_SECONDS, type ChefMood } from "./art/scene.ts";
 import type { SoundSettings } from "./audio.ts";
 import {
   HATS,
+  INGREDIENTS,
   KITCHENS,
+  LARDER,
+  MAX_ORDERS,
+  ORDER_BONUS,
+  ORDER_SHARE,
   PETS,
   RECIPES,
   RUSH_BONUS,
   RUSH_SESSIONS,
+  SECRET_AGAIN,
+  SECRET_FIRST,
+  SECRETS,
+  SPECIALS,
   TEA_BONUS,
   TEA_EVERY_MS,
   TEA_MS,
+  TOOLS_PER_DISH,
   UPGRADES,
   dishName,
   flavourBonus,
   ingredientOf,
+  michelinNeeded,
+  needsOf,
+  orderText,
+  pick,
   seasoningBonus,
   slopPerToken,
   starBonus,
   upgradeCost,
+  type DishContext,
   type IngredientId,
+  type Ingredients,
   type KitchenId,
+  type Order,
   type PetId,
   type Recipe,
   type UpgradeId,
@@ -49,8 +66,10 @@ export interface Save {
   recipe: string;
   /** Name of the dish being cooked, shown under the money and in the sale toast. */
   dish: string;
-  /** Different ingredients that went into the current dish. */
-  dishIngredients: IngredientId[];
+  /** Ingredients thrown into the current dish. */
+  dishMix: Ingredients;
+  /** Epoch ms when the current dish was started. */
+  dishStartedAt: number;
   /** Slop in the current recipe. */
   progress: number;
   upgrades: Record<UpgradeId, number>;
@@ -58,8 +77,17 @@ export interface Save {
   kitchen: KitchenId;
   hats: string[];
   hat: string;
-  /** Ingredients collected, ever. */
-  pantry: Partial<Record<IngredientId, number>>;
+  /** Ingredients in stock, up to the Larder's size; special recipes use them. */
+  pantry: Ingredients;
+  /** Ingredients taken from the pantry for the special in the pot; given back if it is switched. */
+  stocked: Ingredients;
+  orders: Order[];
+  /** The day (`toDateString`) the orders were last topped up, and whether the Orders page has been seen since. */
+  ordersDay: string;
+  ordersSeen: boolean;
+  ordersFilled: number;
+  /** Secret recipes found, with how many times each was cooked. */
+  cookbook: Record<string, number>;
   pets: {
     owned: PetId[];
     active: PetId | null;
@@ -70,7 +98,7 @@ export interface Save {
   teaAt: number;
   teaUntil: number;
   stars: number;
-  /** Michelin Slops sold since the last star; one is needed to earn the next. */
+  /** Michelin-pot dishes sold since the last star; `michelinNeeded` of them earn the next. */
   michelinThisRun: number;
   mostSessions: number;
   sound: SoundSettings;
@@ -89,14 +117,21 @@ const newSave = (): Save => ({
   served: {},
   recipe: RECIPES[0].id,
   dish: dishName(),
-  dishIngredients: [],
+  dishMix: {},
+  dishStartedAt: Date.now(),
   progress: 0,
-  upgrades: { stir: 1, seasoning: 1, potSize: 1 },
+  upgrades: { stir: 1, seasoning: 1, potSize: 1, larder: 1 },
   kitchens: ["home"],
   kitchen: "home",
   hats: ["toque"],
   hat: "toque",
   pantry: {},
+  stocked: {},
+  orders: [],
+  ordersDay: "",
+  ordersSeen: true,
+  ordersFilled: 0,
+  cookbook: {},
   pets: { owned: [], active: null, colours: {}, names: {} },
   teaAt: Date.now() + TEA_EVERY_MS,
   teaUntil: 0,
@@ -107,8 +142,15 @@ const newSave = (): Save => ({
   titleBar: true,
 });
 
+/** A finished dish: what it sold for and anything that changed the price. */
+export interface Sale {
+  dish: string;
+  earned: number;
+  notes: string[];
+}
+
 export interface Ingredient {
-  tool: string;
+  id: IngredientId;
   /** Seconds since it was thrown. */
   age: number;
   /** Thrown by a sous-chef (a subagent) rather than the chef. */
@@ -121,7 +163,7 @@ export class Game {
   pending = 0;
   ingredients: Ingredient[] = [];
   /** Called when a recipe is finished and sold. */
-  onSold?: (dish: string, earned: number) => void;
+  onSold?: (sale: Sale) => void;
   private sessions = new Map<string, number>();
   private agents = new Map<string, number>();
   private recentTools: { tool: string; at: number }[] = [];
@@ -132,13 +174,72 @@ export class Game {
   async load() {
     this.store = await load("game.json", { defaults: {}, autoSave: false });
     const saved = await this.store.get<Partial<Save>>("save");
-    if (saved?.version === SAVE_VERSION) this.save = { ...newSave(), ...saved };
-    else if (saved) this.save.lifetimeSlop = saved.lifetimeSlop ?? 0;
+    if (saved?.version === SAVE_VERSION) {
+      const fresh = newSave();
+      const { dishIngredients, ...rest } = saved as Partial<Save> & { dishIngredients?: IngredientId[] };
+      this.save = { ...fresh, ...rest, upgrades: { ...fresh.upgrades, ...saved.upgrades } };
+      // Saves from before special recipes kept the dish's ingredient kinds, and counted every ingredient ever.
+      if (dishIngredients) {
+        this.save.dishMix = Object.fromEntries(dishIngredients.map((id) => [id, 1]));
+        for (const id of Object.keys(this.save.pantry) as IngredientId[]) {
+          this.save.pantry[id] = Math.min(this.save.pantry[id] ?? 0, this.larder);
+        }
+      }
+    } else if (saved) this.save.lifetimeSlop = saved.lifetimeSlop ?? 0;
+    // Saves from before stocking: the special in the pot takes its ingredients now, or the pot cooks the base dish.
+    if (this.recipe.needs && Object.keys(this.save.stocked).length === 0) this.restock(this.recipe);
+    this.topUpOrders();
     setInterval(() => this.persist(), 2000);
+    setInterval(() => this.topUpOrders(), 60_000);
   }
 
+  /** The plain dish the pot cooks when no special is chosen; bigger with each Pot Size. */
+  get base() {
+    return RECIPES[this.save.upgrades.potSize - 1];
+  }
+
+  /** The dish in the pot: the chosen special if it is for this pot, else the base dish. */
   get recipe() {
-    return RECIPES.find((r) => r.id === this.save.recipe) ?? RECIPES[0];
+    return SPECIALS.find((r) => r.id === this.save.recipe && this.canCook(r)) ?? this.base;
+  }
+
+  /** How many of each ingredient the pantry holds. */
+  get larder() {
+    return LARDER[this.save.upgrades.larder - 1];
+  }
+
+  /**
+   * What a recipe is short of, as `[ingredient, missing]` pairs: counting what the dish in the pot has set aside
+   * (it comes back on a switch), or only the pantry (for cooking it again).
+   */
+  shortfall(recipe: Recipe, withStocked = true) {
+    const s = this.save;
+    return needsOf(recipe)
+      .map(([id, count]) => [id, count - (s.pantry[id] ?? 0) - (withStocked ? (s.stocked[id] ?? 0) : 0)] as const)
+      .filter(([, missing]) => missing > 0);
+  }
+
+  hasIngredients(recipe: Recipe) {
+    return this.shortfall(recipe).length === 0;
+  }
+
+  /** Gives the special's set-aside ingredients back to the pantry. */
+  private unstock() {
+    const s = this.save;
+    for (const [id, count] of Object.entries(s.stocked) as [IngredientId, number][]) s.pantry[id] = (s.pantry[id] ?? 0) + count;
+    s.stocked = {};
+  }
+
+  /** Sets a special's ingredients aside for the next dish, or falls back to the base dish; true if stocked. */
+  private restock(recipe: Recipe) {
+    const s = this.save;
+    if (this.shortfall(recipe, false).length > 0) {
+      s.recipe = this.base.id;
+      return false;
+    }
+    for (const [id, count] of needsOf(recipe)) s.pantry[id] = (s.pantry[id] ?? 0) - count;
+    s.stocked = { ...recipe.needs };
+    return true;
   }
 
   isRush(now = Date.now()) {
@@ -169,15 +270,17 @@ export class Game {
     this.pending += tokens * this.slopPerToken();
   }
 
-  addTool(session: string, tool: string, agent?: string | null) {
+  addTool(session: string, tool: string, agent?: string | null, command?: string | null) {
     const now = Date.now();
+    const s = this.save;
+    const id = ingredientOf(tool, command ?? undefined);
     this.touch(session, agent);
-    this.ingredients.push({ tool, age: 0, sous: !!agent });
+    this.ingredients.push({ id, age: 0, sous: !!agent });
     this.recentTools = this.recentTools.filter((t) => now - t.at < RECENT_TOOLS_MS);
     this.recentTools.push({ tool, at: now });
-    const id = ingredientOf(tool);
-    this.save.pantry[id] = (this.save.pantry[id] ?? 0) + 1;
-    if (!this.save.dishIngredients.includes(id)) this.save.dishIngredients.push(id);
+    const stock = s.pantry[id] ?? 0;
+    if (stock < this.larder) s.pantry[id] = stock + 1;
+    s.dishMix[id] = (s.dishMix[id] ?? 0) + 1;
     this.dirty = true;
   }
 
@@ -215,11 +318,11 @@ export class Game {
     this.ingredients = this.ingredients.filter((i) => i.age < THROW_SECONDS);
   }
 
-  /** What the current dish would sell for. */
-  dishPrice() {
+  /** What a recipe sells for with the current seasoning and the current dish's ingredients. */
+  price(recipe: Recipe) {
     const s = this.save;
-    const r = this.recipe;
-    return Math.round(r.slop * r.pricePerSlop * seasoningBonus(s.upgrades.seasoning) * flavourBonus(s.dishIngredients.length));
+    const kinds = Object.keys(s.dishMix).length;
+    return recipe.slop * recipe.pricePerSlop * seasoningBonus(s.upgrades.seasoning) * flavourBonus(kinds);
   }
 
   private pour(slop: number) {
@@ -228,29 +331,126 @@ export class Game {
     s.progress += slop;
     while (s.progress >= this.recipe.slop) {
       const recipe = this.recipe;
-      const earned = this.dishPrice();
       s.progress -= recipe.slop;
-      s.money += earned;
-      s.totalEarned += earned;
+      const sale = this.sell(recipe);
+      s.money += sale.earned;
+      s.totalEarned += sale.earned;
       s.dishesServed += 1;
-      s.served[recipe.id] = (s.served[recipe.id] ?? 0) + 1;
-      if (recipe.id === "michelin") s.michelinThisRun += 1;
-      this.onSold?.(s.dish, earned);
+      if (recipe.potSize === RECIPES.length) s.michelinThisRun += 1;
+      this.onSold?.(sale);
       s.dish = dishName();
-      s.dishIngredients = [];
+      s.dishMix = {};
+      s.dishStartedAt = Date.now();
     }
     this.dirty = true;
   }
 
-  canCook(recipe: Recipe) {
-    return this.save.upgrades.potSize >= recipe.potSize;
+  /**
+   * Sells the dish (a special's ingredients were set aside when it started), with secret recipes and filled orders
+   * multiplying the price, then sets a special up again or falls back to the base dish.
+   */
+  private sell(recipe: Recipe): Sale {
+    const s = this.save;
+    const now = Date.now();
+    const notes: string[] = [];
+    let price = this.price(recipe);
+    s.served[recipe.id] = (s.served[recipe.id] ?? 0) + 1;
+    s.stocked = {};
+
+    const dish: DishContext = {
+      mix: s.dishMix,
+      total: Object.values(s.dishMix).reduce((sum, n) => sum + n, 0),
+      hour: new Date(now).getHours(),
+      rush: this.isRush(now),
+      tea: this.teaActive(now),
+      minutes: (now - s.dishStartedAt) / 60_000,
+    };
+    // A dish poured in under a minute (catching up on tokens from while the app was closed) wasn't cooked.
+    // Every secret it matches is recorded; only the best bonus applies.
+    const secrets = dish.minutes >= 1 ? SECRETS.filter((secret) => secret.found(dish)) : [];
+    if (secrets.length > 0) {
+      const found = secrets.filter((secret) => !s.cookbook[secret.id]);
+      for (const secret of secrets) s.cookbook[secret.id] = (s.cookbook[secret.id] ?? 0) + 1;
+      const bonus = found.length ? SECRET_FIRST : SECRET_AGAIN;
+      const names = (found.length ? found : secrets).map((secret) => secret.name).join(", ");
+      price *= bonus;
+      notes.push(found.length ? `New secret recipe: ${names}! ×${bonus}` : `Secret recipe: ${names} ×${bonus}`);
+    }
+
+    s.orders = s.orders.filter((order) => {
+      if (!orderFilled(order, recipe.id, dish)) return true;
+      price *= ORDER_BONUS[order.kind];
+      s.ordersFilled += 1;
+      notes.push(`Order filled: ${orderText(order)} ×${ORDER_BONUS[order.kind]}`);
+      return false;
+    });
+    if (recipe.needs && !this.restock(recipe)) notes.push(`Out of ingredients for ${recipe.name}: back to ${this.base.name}.`);
+    return { dish: s.dish, earned: Math.round(price), notes };
   }
 
-  /** Switching recipe keeps the slop already in the pot. */
+  /** Each new day fills the free order slots. */
+  private topUpOrders() {
+    const s = this.save;
+    const today = new Date().toDateString();
+    if (s.ordersDay === today) return;
+    s.ordersDay = today;
+    const before = s.orders.length;
+    while (s.orders.length < MAX_ORDERS) s.orders.push(this.newOrder());
+    if (s.orders.length > before) s.ordersSeen = false;
+    this.dirty = true;
+  }
+
+  /** A new order, unlike the open ones, sized for the biggest pot the player has. */
+  private newOrder(): Order {
+    const s = this.save;
+    const pot = s.upgrades.potSize;
+    const open = (kind: Order["kind"]) => s.orders.filter((o) => o.kind === kind);
+    const roll = Math.random();
+    const recipes = SPECIALS.filter(
+      (r) => r.potSize === pot && !open("recipe").some((o) => o.kind === "recipe" && o.recipe === r.id),
+    );
+    if (roll < 0.45 && recipes.length) return { kind: "recipe", recipe: pick(recipes).id };
+    if (roll < 0.85 || open("variety").length) {
+      const taken = new Set(open("ingredient").map((o) => o.kind === "ingredient" && o.ingredient));
+      // Only ingredients a dish of this size has a fair chance of holding three of.
+      const wanted = (id: IngredientId) => TOOLS_PER_DISH[pot - 1] * ORDER_SHARE[id];
+      const ingredient = pick(INGREDIENTS.filter((i) => !taken.has(i.id) && wanted(i.id) >= 3)).id;
+      const n = wanted(ingredient);
+      return { kind: "ingredient", ingredient, count: n < 20 ? Math.round(n) : Math.round(n / 5) * 5 };
+    }
+    return { kind: "variety", count: 4 + Math.ceil(pot / 2) };
+  }
+
+  discardOrder(index: number) {
+    this.save.orders.splice(index, 1);
+    this.dirty = true;
+  }
+
+  seeOrders() {
+    if (this.save.ordersSeen) return;
+    this.save.ordersSeen = true;
+    this.dirty = true;
+  }
+
+  /** Recipes for the current Pot Size: its base dish and specials. */
+  canCook(recipe: Recipe) {
+    return this.save.upgrades.potSize === recipe.potSize;
+  }
+
+  /** Turns the dish in the pot into `recipe`, keeping its slop; a special sets its ingredients aside. */
   chooseRecipe(recipe: Recipe) {
-    if (!this.canCook(recipe)) return;
+    if (!this.canCook(recipe) || recipe.id === this.recipe.id || !this.hasIngredients(recipe)) return;
+    this.unstock();
     this.save.recipe = recipe.id;
-    this.pour(0);
+    if (recipe.needs) this.restock(recipe);
+    this.dirty = true;
+  }
+
+  /** After the Pot Size changes: cook the new base dish, and drop orders for specials of another pot. */
+  private newPot() {
+    const s = this.save;
+    s.recipe = this.base.id;
+    s.orders = s.orders.filter((o) => o.kind !== "recipe" || SPECIALS.some((r) => r.id === o.recipe && this.canCook(r)));
   }
 
   renameDish(name: string) {
@@ -267,7 +467,10 @@ export class Game {
   buyUpgrade(id: UpgradeId) {
     const cost = this.upgradeCost(id);
     if (cost === null || !this.spend(cost)) return;
+    // A bigger pot starts on its base dish.
+    if (id === "potSize") this.unstock();
     this.save.upgrades[id] += 1;
+    if (id === "potSize") this.newPot();
   }
 
   /** Upgrades the player can afford right now (the menu badge). */
@@ -327,7 +530,7 @@ export class Game {
   }
 
   canEarnStar() {
-    return this.save.michelinThisRun > 0;
+    return this.save.michelinThisRun >= michelinNeeded(this.save.stars);
   }
 
   /** Sells the restaurant for a Michelin star: the run restarts, cosmetics and the pantry stay. */
@@ -338,11 +541,13 @@ export class Game {
     s.stars += 1;
     s.michelinThisRun = 0;
     s.money = 0;
+    this.unstock();
     s.upgrades = fresh.upgrades;
-    s.recipe = fresh.recipe;
+    this.newPot();
     s.progress = 0;
     s.dish = fresh.dish;
-    s.dishIngredients = [];
+    s.dishMix = {};
+    s.dishStartedAt = Date.now();
     this.pending = 0;
     this.dirty = true;
   }
@@ -358,7 +563,7 @@ export class Game {
       s.upgrades.potSize = RECIPES.length;
     }
     if (action === "fill") this.pending += this.recipe.slop - s.progress - this.pending;
-    if (action === "michelin") s.michelinThisRun = Math.max(1, s.michelinThisRun);
+    if (action === "michelin") s.michelinThisRun = Math.max(michelinNeeded(s.stars), s.michelinThisRun);
     this.dirty = true;
   }
 
@@ -402,4 +607,10 @@ export class Game {
     await this.store.set("save", this.save);
     await this.store.save();
   }
+}
+
+function orderFilled(order: Order, recipe: string, dish: DishContext) {
+  if (order.kind === "recipe") return order.recipe === recipe;
+  if (order.kind === "ingredient") return (dish.mix[order.ingredient] ?? 0) >= order.count;
+  return Object.keys(dish.mix).length >= order.count;
 }

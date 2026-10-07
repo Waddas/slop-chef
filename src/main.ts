@@ -6,7 +6,17 @@ import { CHEF_HEAD, composeScene, hitTest, SIZE, THROW_SECONDS, type SceneState 
 import { Sounds } from "./audio.ts";
 import { blit, setSceneColours } from "./canvas.ts";
 import { applyThemeColours, systemTheme, themeById } from "./themes.ts";
-import { HATS, KITCHENS, PET_COLOURS, RUSH_BONUS, starBonus, TEA_BONUS, type Layout } from "./data.ts";
+import {
+  HATS,
+  INGREDIENTS,
+  KITCHENS,
+  PET_COLOURS,
+  RUSH_BONUS,
+  starBonus,
+  TEA_BONUS,
+  type Layout,
+  type Recipe,
+} from "./data.ts";
 import { Game } from "./game.ts";
 import { PetWalker } from "./pet.ts";
 import { quip } from "./quips.ts";
@@ -14,7 +24,7 @@ import { formatMoney, formatNumber, Ui, type Look, type PluginStatus } from "./u
 
 type SlopEvent =
   | { kind: "tokens"; session: string; agent: string | null; tokens: number; source: string }
-  | { kind: "tool"; session: string; agent: string | null; name: string; source: string };
+  | { kind: "tool"; session: string; agent: string | null; name: string; command: string | null; source: string };
 
 /**
  * Art size of each layout, in scene pixels. The panorama crops the empty wall above the kitchen
@@ -155,20 +165,42 @@ function render(time: number) {
 
   $("#money").textContent = formatMoney(s.money) + (s.stars ? ` ${"★".repeat(Math.min(s.stars, 5))}` : "");
   const dish = `"${s.dish.replace(/^The /, "").toLowerCase().replaceAll(" ", "-")}"`;
-  if ($("#dish").textContent !== dish) $("#dish").textContent = dish;
-  $("#recipe").textContent = `--recipe ${recipe.id}`;
+  const flag = `--recipe ${recipe.id}`;
+  if ($("#dish").textContent !== dish || $("#recipe").textContent !== flag) {
+    $("#dish").textContent = dish;
+    $("#recipe").textContent = flag;
+    fitCommand();
+  }
   const fill = s.progress / recipe.slop;
   $("#bar").textContent = progressBar(fill);
   $("#amount").textContent = ` ${formatNumber(s.progress)}/${formatNumber(recipe.slop)} · ${Math.floor(fill * 100)}%`;
 
   const bonuses = [
+    needsText(recipe),
     game.isRush() && `rush hour ×${RUSH_BONUS}`,
     game.teaActive() && `tea ×${TEA_BONUS}`,
     s.stars > 0 && `★ ×${starBonus(s.stars)}`,
   ].filter(Boolean);
   $("#bonuses").textContent = bonuses.length ? `# ${bonuses.join(" · ")}` : "";
 
-  $("#badge").hidden = game.affordableUpgrades() === 0;
+  $("#badge").hidden = game.affordableUpgrades() === 0 && s.ordersSeen;
+}
+
+/** For a special: what the pantry is short of to cook it again after this one. */
+function needsText(recipe: Recipe) {
+  const short = game
+    .shortfall(recipe, false)
+    .map(([id, n]) => `${formatNumber(n)} ${INGREDIENTS.find((i) => i.id === id)!.name.toLowerCase()}`);
+  return short.length ? `next one short of ${short.join(", ")}` : "";
+}
+
+/** Shrinks the cook command's text when it is too long for one line, so it is never cut off. */
+function fitCommand() {
+  const line = $(".command");
+  line.style.fontSize = "";
+  if (line.scrollWidth > line.clientWidth) {
+    line.style.fontSize = `${(parseFloat(getComputedStyle(line).fontSize) * line.clientWidth) / line.scrollWidth}px`;
+  }
 }
 
 /** Shows a speech bubble above a point in scene coordinates. */
@@ -233,7 +265,10 @@ function wireWindow() {
   $("#tb-pano").addEventListener("click", () => invoke("set_panorama", { panorama: layout !== "panorama" }));
   wireTitleHints();
   wireResize();
-  window.addEventListener("resize", fitScene);
+  window.addEventListener("resize", () => {
+    fitScene();
+    fitCommand();
+  });
 }
 
 /** Hovering a title bar button shows what it does in place of the path. */
@@ -283,15 +318,15 @@ async function main() {
   await game.load();
   // The first start follows the system appearance; after that the saved theme sticks.
   applyTheme(game.save.theme ?? systemTheme());
-  game.onSold = (dish, earned) => {
+  game.onSold = (sale) => {
     sounds.play("coins");
-    ui.sold(dish, earned);
+    ui.sold(sale);
     ui.refresh();
   };
   await listen<SlopEvent>("slop", ({ payload }) => {
     if (payload.kind === "tokens") game.addTokens(payload.session, payload.tokens, payload.agent);
     else {
-      game.addTool(payload.session, payload.name, payload.agent);
+      game.addTool(payload.session, payload.name, payload.agent, payload.command);
       sounds.play("plop", { volume: 0.6, delay: THROW_SECONDS * 0.75 });
     }
   });
@@ -307,6 +342,7 @@ async function main() {
   });
   sounds.load().catch((err) => console.error("sounds failed to load", err));
   wireWindow();
+  document.fonts.ready.then(fitCommand);
   layout = settings.panorama ? "panorama" : "square";
   pinned = settings.pinned;
   trayMode = settings.trayMode;

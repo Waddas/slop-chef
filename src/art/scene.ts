@@ -1,5 +1,5 @@
 import { INK, PAPER, PET_LINE, Pixels } from "./pixels.ts";
-import { ingredientOf, type KitchenId, type PetId } from "../data.ts";
+import type { IngredientId, KitchenId, PetId } from "../data.ts";
 import { drawKitchen, drawWings } from "./kitchens.ts";
 import { HEART, PET_SPRITES, PET_ZZZ, TEACUP } from "./pets.ts";
 import { CHEF, CHEF_EYES, CHEF_LEGS, CHEF_SHOULDER, CRATE, FIRE, HAT_SPRITES, INGREDIENT_SPRITES, SOUS_CHEF, ZZZ } from "./sprites.ts";
@@ -18,7 +18,7 @@ export interface SceneState {
   /** Stirring speed multiplier (more sessions, faster stirring). */
   stirSpeed: number;
   /** In flight; `sous` ones were thrown by a sous-chef. */
-  ingredients: readonly { tool: string; age: number; sous: boolean }[];
+  ingredients: readonly { id: IngredientId; age: number; sous: boolean }[];
   /** Subagents at work, each drawn as a sous-chef (up to `MAX_SOUS_CHEFS`). */
   sousChefs: number;
   kitchen: KitchenId;
@@ -189,13 +189,13 @@ export function composePortrait(px: Pixels, hat: string) {
 
 function drawIngredients(px: Pixels, s: SceneState) {
   const to = { x: POT.cx, y: RIM_Y - 2 };
-  for (const { tool, age, sous } of s.ingredients) {
+  for (const { id, age, sous } of s.ingredients) {
     const from = sous ? { x: TABLE.x + 4, y: TABLE.top - 4 } : { x: CHEF_X + 6, y: CHEF_Y + 10 };
     const t = Math.min(1, age / (THROW_SECONDS * 0.75));
     if (t < 1) {
       const x = from.x + (to.x - from.x) * t;
       const y = from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 26;
-      px.sprite(INGREDIENT_SPRITES[ingredientOf(tool)], x - 3, y - 3);
+      px.sprite(INGREDIENT_SPRITES[id], x - 3, y - 3);
     } else {
       const splash = Math.round((age - THROW_SECONDS * 0.75) * 12);
       for (const dx of [-1, 1]) px.set(to.x + dx * (2 + splash), to.y - 3 - splash + Math.floor(splash / 2), INK);

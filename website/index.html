@@ -126,7 +126,7 @@
         <div class="stat reveal"><b data-count="6">6</b><span>kitchens</span></div>
         <div class="stat reveal"><b data-count="8">8</b><span>hats</span></div>
         <div class="stat reveal"><b data-count="6">6</b><span>pets</span></div>
-        <div class="stat reveal"><b data-count="6">6</b><span>recipes</span></div>
+        <div class="stat reveal"><b data-count="24">24</b><span>recipes</span></div>
         <div class="stat reveal"><b data-count="14">14</b><span>themes</span></div>
         <div class="stat reveal"><b>∞</b><span>slop</span></div>
       </section>
@@ -156,7 +156,7 @@
             <article class="tile tile-tools reveal">
               <div class="tile-text">
                 <h3><span class="key">tool calls</span> → ingredients</h3>
-                <p>Each tool call throws something in. Mix them up: every different ingredient makes the dish sell for 4% more.</p>
+                <p>Each tool call throws something in: commands are carrots, searches chillies, reads potatoes. Stock the pantry, then cook specials, fill customer orders and hunt for secret recipes.</p>
               </div>
               <div class="tools-split">
                 <ul class="tool-list" id="tool-list"></ul>
@@ -275,8 +275,8 @@
             <p class="cmd" data-type>❯ cat recipes.md</p>
             <h2 class="reveal">From thin gruel <span class="accent">to Michelin slop.</span></h2>
             <p class="section-lead reveal">
-              Tuned for real use: a heavy Claude Code day sells your first dish within the first twenty minutes,
-              buys a bigger pot within the week, and works towards a Michelin star over a couple of months.
+              Tuned on real Claude Code transcripts: a heavy day sells a dish every hour or two, buys a bigger pot within
+              days, and works towards a Michelin star over about a month.
             </p>
           </div>
 
@@ -295,7 +295,7 @@
                 <div class="panel-head"><span class="prompt">❯</span> michelin --sell-restaurant</div>
                 <div class="star-row" id="star-row" aria-hidden="true"></div>
                 <p>
-                  Sell a Michelin Slop, then sell the whole restaurant for a star. Each star is
+                  Sell eight dishes from the Michelin pot, then sell the whole restaurant for a star. Each star is
                   <b>×0.5 more slop, forever</b>. Money and upgrades start over; kitchens, hats, pets and the pantry stay.
                 </p>
               </div>
@@ -419,8 +419,9 @@
               <h3>Your code stays yours</h3>
               <p>
                 The plugin sends the app counts and names: how much Claude wrote, how many tokens it used and which
-                tools it called, tagged by session. Never the text. It only talks to <code>127.0.0.1</code> on your
-                own machine. No account, no cloud, no analytics.
+                tools it called, tagged by session, plus the first line of shell commands to pick their ingredient.
+                Never what Claude writes. It only talks to <code>127.0.0.1</code> on your own machine. No account, no
+                cloud, no analytics.
               </p>
             </div>
           </div>

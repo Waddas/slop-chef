@@ -20,13 +20,19 @@ pub enum SlopEvent {
         tokens: u64,
         source: Source,
     },
-    /// The model started a tool call.
+    /// The model started a tool call. `command` is the first line of a shell command.
     Tool {
         session: String,
         agent: Option<String>,
         name: String,
+        command: Option<String>,
         source: Source,
     },
+}
+
+/// The part of a shell command the frontend sorts into an ingredient: its first line, at most 200 characters.
+pub fn command_line(command: &str) -> String {
+    command.lines().next().unwrap_or_default().chars().take(200).collect()
 }
 
 pub fn emit(app: &AppHandle, event: SlopEvent) {

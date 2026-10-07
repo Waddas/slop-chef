@@ -9,9 +9,9 @@ import {
   KITCHENS,
   PET_COLOURS,
   PETS,
+  pick,
   RECIPES,
   UPGRADES,
-  type IngredientId,
   type KitchenId,
   type PetId,
 } from "../src/data.ts";
@@ -51,9 +51,6 @@ export function howItWorks() {
   // Tools: the chef throws in each ingredient in turn; the list lights up with it.
   const tools = new Stage($<HTMLCanvasElement>("#art-tools"), { fade: true, fixed: 4, crop: { x: 40, y: 78, w: 92, h: 66 } });
   const list = $("#tool-list");
-  const TOOL_OF: Record<IngredientId, string> = {
-    carrot: "Bash", onion: "Edit", potato: "Read", chilli: "Grep", fish: "WebFetch", mushroom: "Agent", mystery: "mcp__x", herb: "TodoWrite",
-  };
   const rows = INGREDIENTS.map((ingredient) => {
     const button = el("button", { "aria-label": `${ingredient.tools}: ${ingredient.name}` });
     const icon = () => thumbnail(9, 7, [], (px) => px.sprite(INGREDIENT_SPRITES[ingredient.id], 0, 0), true);
@@ -74,7 +71,7 @@ export function howItWorks() {
   let wait = 0.6;
   const throwOne = (index: number) => {
     rows.forEach((r, i) => r.button.classList.toggle("lit", i === index));
-    tools.scene.ingredients = [...tools.scene.ingredients, { tool: TOOL_OF[rows[index].ingredient.id], age: 0, sous: false }];
+    tools.scene.ingredients = [...tools.scene.ingredients, { id: rows[index].ingredient.id, age: 0, sous: false }];
   };
   rows.forEach((r, i) =>
     r.button.addEventListener("click", () => {
@@ -97,7 +94,7 @@ export function howItWorks() {
   sous.onFrame = (dt) => {
     ageIngredients(sous.scene, dt);
     if ((sousWait -= dt) > 0) return;
-    sous.scene.ingredients = [...sous.scene.ingredients, { tool: ["Read", "Grep", "Bash"][Math.floor(Math.random() * 3)], age: 0, sous: true }];
+    sous.scene.ingredients = [...sous.scene.ingredients, { id: pick(["potato", "chilli", "carrot"] as const), age: 0, sous: true }];
     sousWait = 1.2 + Math.random();
   };
 
@@ -237,8 +234,8 @@ export function kitchens() {
     petFrame(dt);
     ageIngredients(stage.scene, dt);
     if ((throwWait -= dt) <= 0) {
-      const tools = ["Bash", "Edit", "Read", "Grep", "WebFetch", "mcp__x"];
-      stage.scene.ingredients = [...stage.scene.ingredients, { tool: tools[Math.floor(Math.random() * tools.length)], age: 0, sous: false }];
+      const ids = ["carrot", "onion", "potato", "chilli", "fish", "mystery"] as const;
+      stage.scene.ingredients = [...stage.scene.ingredients, { id: pick(ids), age: 0, sous: false }];
       throwWait = 2 + Math.random() * 3;
     }
     if (!auto) return;
@@ -507,7 +504,7 @@ export function modes() {
     pet(dt);
     ageIngredients(stage.scene, dt);
     if ((wait -= dt) <= 0) {
-      stage.scene.ingredients = [...stage.scene.ingredients, { tool: ["Read", "Edit", "Bash"][Math.floor(Math.random() * 3)], age: 0, sous: false }];
+      stage.scene.ingredients = [...stage.scene.ingredients, { id: pick(["potato", "onion", "carrot"] as const), age: 0, sous: false }];
       wait = 1.8 + Math.random() * 2;
     }
   };

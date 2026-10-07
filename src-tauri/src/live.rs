@@ -11,7 +11,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 
-use crate::events::{emit, SlopEvent, Source};
+use crate::events::{command_line, emit, SlopEvent, Source};
 
 /// Must match `ENDPOINT` in `plugin/hooks/register.ts`.
 const PORT: u16 = 47823;
@@ -57,7 +57,7 @@ struct Batch {
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum Event {
     Chars { count: u64 },
-    Tool { name: String },
+    Tool { name: String, command: Option<String> },
     #[serde(rename_all = "camelCase")]
     Stop { output_tokens: u64 },
 }
@@ -117,7 +117,7 @@ async fn receive(State(live): State<Live>, headers: HeaderMap, Json(batch): Json
         step.seen = Instant::now();
         for event in batch.events {
             match event {
-                Event::Tool { name } => tools.push(name),
+                Event::Tool { name, command } => tools.push((name, command)),
                 _ if step.finished => {}
                 Event::Chars { count } => {
                     step.chars = step.chars.saturating_add(count);
@@ -134,11 +134,12 @@ async fn receive(State(live): State<Live>, headers: HeaderMap, Json(batch): Json
         }
     }
 
-    for name in tools {
+    for (name, command) in tools {
         let tool = SlopEvent::Tool {
             session: batch.session.clone(),
             agent: batch.agent.clone(),
             name,
+            command: command.as_deref().map(command_line),
             source: Source::Plugin,
         };
         emit(&live.app, tool);

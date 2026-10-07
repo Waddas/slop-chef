@@ -15,7 +15,7 @@ const PALETTE = [[0xb8, 0xc4, 0xb9], [0x3e, 0x30, 0x2b], [0xb5, 0x53, 0x3c], [0x
 const out = process.argv[2];
 const base = { stirSpeed: 1, ingredients: [], sousChefs: 0, hat: "toque", kitchen: "home", rush: false, tea: false } as const;
 const frames: [string, SceneState][] = [
-  ["1-home-stir", { ...base, time: 0.3, mood: "stir", fill: 0.1, rush: true, tea: true, ingredients: [{ tool: "Bash", age: 0.4, sous: true }], sousChefs: 3, pet: { id: "cat", x: 12, facingLeft: false, asleep: false, walking: false, heart: 0.5 } }],
+  ["1-home-stir", { ...base, time: 0.3, mood: "stir", fill: 0.1, rush: true, tea: true, ingredients: [{ id: "carrot", age: 0.4, sous: true }], sousChefs: 3, pet: { id: "cat", x: 12, facingLeft: false, asleep: false, walking: false, heart: 0.5 } }],
   ["2-truck", { ...base, time: 1.1, mood: "stir", fill: 0.95, kitchen: "truck", hat: "beanie", sousChefs: 1, pet: { id: "dog", x: 20, facingLeft: true, asleep: false, walking: true } }],
   ["3-galley", { ...base, time: 2.0, mood: "idle", fill: 0.6, kitchen: "galley", hat: "pirate", pet: { id: "duck", x: 22, facingLeft: false, asleep: false, walking: false } }],
   ["4-castle", { ...base, time: 5.0, mood: "nap", fill: 0.3, kitchen: "castle", hat: "crown", pet: { id: "capybara", x: 20, facingLeft: false, asleep: true, walking: false } }],
