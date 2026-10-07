@@ -20,7 +20,9 @@ import {
   slopPerToken,
   starBonus,
   type Hat,
+  type KitchenId,
   type Layout,
+  type PetId,
 } from "./data.ts";
 import type { Game } from "./game.ts";
 import { THEMES, themeById } from "./themes.ts";
@@ -50,12 +52,24 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const EYE_ICON = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+  <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" />
+</svg>`;
+
+/** Items shown in the scene in place of the chosen ones while previewing them. */
+export interface Look {
+  kitchen?: KitchenId;
+  hat?: string;
+  pet?: PetId;
+}
+
 /** What the UI needs from the app around it. */
 export interface UiHost {
   layout: () => Layout;
   trayMode: () => boolean;
   setTheme: (id: string) => void;
   setTitleBar: (on: boolean) => void;
+  preview: (look: Look) => void;
 }
 
 /** The single modal the menu pages render into, plus the sale toast. */
@@ -67,6 +81,9 @@ export class Ui {
   private money = this.modal.querySelector<HTMLSpanElement>(".money")!;
   private back?: () => void;
   private toastEl = document.querySelector<HTMLDivElement>("#toast")!;
+  private previewEl = document.querySelector<HTMLDivElement>("#preview")!;
+  private buyButton = this.previewEl.querySelector<HTMLButtonElement>(".buy")!;
+  private previewing?: { cost: number; buy: () => void; scroll: number };
   private page?: () => Node;
   private toastTimer?: number;
   private game: Game;
@@ -79,9 +96,13 @@ export class Ui {
     this.host = host;
     this.modal.querySelector(".close")!.addEventListener("click", () => this.close());
     this.backButton.addEventListener("click", () => this.back?.());
+    this.buyButton.addEventListener("click", () => this.endPreview(true));
+    this.previewEl.querySelector(".return")!.addEventListener("click", () => this.endPreview(false));
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !this.isOpen || e.target instanceof HTMLInputElement) return;
-      if (this.back) this.back();
+      if (e.key !== "Escape" || e.target instanceof HTMLInputElement) return;
+      if (this.previewing) this.endPreview(false);
+      else if (!this.isOpen) return;
+      else if (this.back) this.back();
       else this.close();
     });
     this.toastEl.querySelector(".close")!.addEventListener("click", () => (this.toastEl.hidden = true));
@@ -93,6 +114,7 @@ export class Ui {
 
   /** Redraws the open page, keeping its scroll position. */
   refresh() {
+    if (this.previewing) this.buyButton.disabled = this.previewing.cost > this.game.save.money;
     if (!this.page || this.modal.hidden) return;
     this.money.textContent = formatMoney(this.game.save.money);
     const scroll = this.body.scrollTop;
@@ -111,6 +133,42 @@ export class Ui {
     this.page = undefined;
   }
 
+  /** Hides the shop and shows an item in the scene, with Buy and Back (or Esc) to return to the shop. */
+  private preview(name: string, cost: number, look: Look, buy: () => void) {
+    this.previewing = { cost, buy, scroll: this.body.scrollTop };
+    this.host.preview(look);
+    this.modal.hidden = true;
+    this.previewEl.querySelector("p")!.textContent = `Previewing ${name}`;
+    this.buyButton.textContent = `Buy ${formatMoney(cost)}`;
+    this.buyButton.disabled = cost > this.game.save.money;
+    this.previewEl.hidden = false;
+  }
+
+  private endPreview(buy: boolean) {
+    const previewing = this.previewing;
+    if (!previewing) return;
+    this.stopPreview();
+    if (buy) previewing.buy();
+    this.modal.hidden = false;
+    this.refresh();
+    this.body.scrollTop = previewing.scroll;
+  }
+
+  private stopPreview() {
+    if (!this.previewing) return;
+    this.previewing = undefined;
+    this.previewEl.hidden = true;
+    this.host.preview({});
+  }
+
+  /** Adds an eye button that previews the card's item, for items not owned yet. */
+  private previewable(card: HTMLElement, owned: boolean, show: () => void) {
+    if (owned) return card;
+    const eye = el("button", { class: "box eye", title: "Preview", onclick: show });
+    eye.innerHTML = EYE_ICON;
+    return el("div", { class: "slot" }, card, eye);
+  }
+
   toast(content: Node) {
     this.toastEl.querySelector("p")!.replaceChildren(content);
     this.toastEl.hidden = false;
@@ -119,6 +177,8 @@ export class Ui {
   }
 
   sold(dish: string, earned: number) {
+    // The toast would cover the chef's hat.
+    if (this.previewing) return;
     this.toast(el("span", {}, el("em", {}, dish), ` earned ${formatMoney(earned)}!`));
   }
 
@@ -127,6 +187,7 @@ export class Ui {
    * to the header.
    */
   private open(title: string, back: (() => void) | undefined, page: () => Node, showMoney = false) {
+    this.stopPreview();
     this.title.textContent = title;
     this.page = page;
     this.back = back;
@@ -266,7 +327,7 @@ export class Ui {
             });
             px.data.set(scene.data.subarray(SIZE * (SIZE - 64 - 14), SIZE * (SIZE - 14)));
           });
-          return el(
+          const card = el(
             "button",
             {
               class: `card${kitchen.id === this.game.save.kitchen ? " selected" : ""}`,
@@ -276,6 +337,9 @@ export class Ui {
             canvas,
             el("span", { class: "name" }, kitchen.name),
             !owned && el("span", { class: "price" }, formatMoney(kitchen.cost)),
+          );
+          return this.previewable(card, owned, () =>
+            this.preview(kitchen.name, kitchen.cost, { kitchen: kitchen.id }, () => this.game.buyKitchen(kitchen.id)),
           );
         }),
       ),
@@ -293,7 +357,7 @@ export class Ui {
         { class: "cards grid" },
         ...HATS.map((hat) => {
           const owned = this.game.save.hats.includes(hat.id);
-          return el(
+          const card = el(
             "button",
             {
               class: `card${hat.id === this.game.save.hat ? " selected" : ""}`,
@@ -303,6 +367,9 @@ export class Ui {
             thumbnail(PORTRAIT.width, PORTRAIT.height, [hat.colour], (px) => composePortrait(px, hat.id), true),
             el("span", { class: "label" }, hat.name),
             !owned && el("span", { class: "price" }, formatMoney(hat.cost)),
+          );
+          return this.previewable(card, owned, () =>
+            this.preview(hat.name, hat.cost, { hat: hat.id }, () => this.game.buyHat(hat.id)),
           );
         }),
       ),
@@ -388,7 +455,7 @@ export class Ui {
           ...PETS.map((pet) => {
             const owned = pets.owned.includes(pet.id);
             const colour = pets.colours[pet.id] ?? PET_COLOURS[1];
-            return el(
+            const card = el(
               "button",
               {
                 class: `card${pet.id === active ? " selected" : ""}`,
@@ -404,6 +471,9 @@ export class Ui {
               ),
               el("span", { class: "label" }, pets.names[pet.id] || pet.name),
               !owned && el("span", { class: "price" }, formatMoney(pet.cost)),
+            );
+            return this.previewable(card, owned, () =>
+              this.preview(pet.name, pet.cost, { pet: pet.id }, () => this.game.choosePet(pet.id)),
             );
           }),
         ),

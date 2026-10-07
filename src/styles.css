@@ -286,6 +286,27 @@ header {
   font-size: var(--text);
 }
 
+/* Shown at the top of the scene (over the HUD, clear of the chef and pet) while previewing a shop item. */
+#preview {
+  inset: calc(var(--bar) + 2vmin) 5vmin auto;
+  max-height: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  padding: max(6px, 2vmin) max(8px, 3vmin);
+}
+
+#preview p {
+  margin: 0;
+  font-size: var(--text);
+}
+
+#preview .box {
+  padding: max(3px, 1vmin) var(--gap);
+  font-size: var(--text-small);
+}
+
 /* Page header: an optional back button, then the title read like a command: "❯ upgrades". */
 .modal .head {
   display: flex;
@@ -349,9 +370,15 @@ header {
   font-size: max(15px, 4.4vmin);
 }
 
+/* The scrollbar's space is always reserved (cards are sized to the body's width, so it must not change
+   when a scrollbar appears) and sits in the modal's right padding, clear of the content. The track is
+   transparent, so pages that fit show nothing there. `scrollbar-gutter: stable` would do the same but
+   clips the last row of cards. */
 .modal .body {
-  overflow-y: auto;
+  overflow: hidden scroll;
   min-height: 0;
+  padding-right: 2vmin;
+  margin-right: -3.4vmin;
   font-size: var(--text);
 }
 
@@ -444,7 +471,7 @@ button.row {
 }
 
 .cards.grid {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .card {
@@ -533,6 +560,40 @@ button.row {
   line-height: 1.4;
   transform: rotate(-6deg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* A shop card with a preview (eye) button in its free top corner. */
+.slot {
+  position: relative;
+  display: flex;
+}
+
+.slot .card {
+  flex: 1;
+  min-width: 0;
+}
+
+.slot .eye {
+  position: absolute;
+  top: 1.4vmin;
+  left: 1.4vmin;
+  width: max(20px, 5.4vmin);
+  height: max(20px, 5.4vmin);
+  background: var(--paper);
+}
+
+.slot .eye:hover {
+  background: var(--chrome);
+}
+
+.cards.wide .eye {
+  left: auto;
+  right: 1.4vmin;
+}
+
+.slot .eye svg {
+  width: 70%;
+  height: 70%;
 }
 
 #grip {

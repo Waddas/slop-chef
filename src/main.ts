@@ -10,7 +10,7 @@ import { HATS, KITCHENS, PET_COLOURS, RUSH_BONUS, starBonus, TEA_BONUS, type Lay
 import { Game } from "./game.ts";
 import { PetWalker } from "./pet.ts";
 import { quip } from "./quips.ts";
-import { formatMoney, formatNumber, Ui, type PluginStatus } from "./ui.ts";
+import { formatMoney, formatNumber, Ui, type Look, type PluginStatus } from "./ui.ts";
 
 type SlopEvent =
   | { kind: "tokens"; session: string; agent: string | null; tokens: number; source: string }
@@ -54,11 +54,15 @@ let layout: Layout = "square";
 let pinned = true;
 /** Tray mode: the window opens from the tray icon, anchored to it, without a title bar. */
 let trayMode = false;
+/** Shop items shown in place of the chosen ones while previewing them. */
+let preview: Look = {};
+const activePet = () => preview.pet ?? game.save.pets.active;
 const ui = new Ui(game, sounds, {
   layout: () => layout,
   trayMode: () => trayMode,
   setTheme: (id) => applyTheme(id),
   setTitleBar: (on) => applyTitleBar(() => game.setTitleBar(on)),
+  preview: (look) => (preview = look),
 });
 const pet = new PetWalker();
 const appWindow = getCurrentWindow();
@@ -127,7 +131,9 @@ function render(time: number) {
   const s = game.save;
   const recipe = game.recipe;
   const mood = game.mood();
-  const activePet = s.pets.active;
+  const petId = activePet();
+  const kitchen = preview.kitchen ?? s.kitchen;
+  const hat = preview.hat ?? s.hat;
   scene = {
     time,
     mood,
@@ -135,16 +141,16 @@ function render(time: number) {
     stirSpeed: 1 + 0.5 * Math.max(0, game.activeSessions() - 1),
     ingredients: game.ingredients,
     sousChefs: game.activeAgents(),
-    kitchen: s.kitchen,
-    hat: s.hat,
+    kitchen,
+    hat,
     rush: game.isRush(),
     tea: game.teaReady(),
-    pet: activePet ? pet.state(activePet, mood === "nap") : undefined,
+    pet: petId ? pet.state(petId, mood === "nap") : undefined,
   };
   composeScene(pixels, scene);
-  const hatColour = (HATS.find((h) => h.id === s.hat) ?? HATS[0]).colour;
-  const petColour = (activePet && s.pets.colours[activePet]) || PET_COLOURS[1];
-  const kitchenColour = (KITCHENS.find((k) => k.id === s.kitchen) ?? KITCHENS[0]).accent;
+  const hatColour = (HATS.find((h) => h.id === hat) ?? HATS[0]).colour;
+  const petColour = (petId && s.pets.colours[petId]) || PET_COLOURS[1];
+  const kitchenColour = (KITCHENS.find((k) => k.id === kitchen) ?? KITCHENS[0]).accent;
   blit(canvas, pixels, [hatColour, petColour, kitchenColour]);
 
   $("#money").textContent = formatMoney(s.money) + (s.stars ? ` ${"★".repeat(Math.min(s.stars, 5))}` : "");
@@ -197,7 +203,7 @@ function clickScene(e: MouseEvent) {
       }
       return true;
     case "pet": {
-      const id = game.save.pets.active!;
+      const id = scene.pet!.id;
       pet.pet();
       const name = game.save.pets.names[id];
       if (name) say(`${name} ♥`, { x: scene.pet!.x + 6, y: CHEF_HEAD.y + 18 });
@@ -319,7 +325,7 @@ async function main() {
     const dt = (now - last) / 1000;
     last = now;
     game.update(dt);
-    const active = game.save.pets.active;
+    const active = activePet();
     if (active) pet.update(dt, active, game.mood() === "nap");
     sounds.update(game.mood());
     render(now / 1000);
