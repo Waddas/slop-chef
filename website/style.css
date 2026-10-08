@@ -1300,6 +1300,28 @@ h3 {
   color: var(--ink);
 }
 
+/* Placeholders for the kitchens, hats and pets left to unlock in the game. */
+.locked {
+  justify-content: space-between;
+  border-style: dashed;
+  background: transparent;
+  cursor: default;
+}
+
+.locked:hover {
+  transform: none;
+}
+
+.locked .mystery {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--comment);
+}
+
 /* ---------------------------------------------------------------- Wardrobe */
 
 .wardrobe {
@@ -1336,6 +1358,11 @@ h3 {
   grid-template-columns: repeat(4, 1fr);
   gap: 16px 12px;
   padding-top: 8px;
+}
+
+/* Three on show plus the locked card: one row at every width. */
+#hat-cards {
+  grid-template-columns: repeat(4, 1fr);
 }
 
 #pet-cards {
@@ -1459,59 +1486,7 @@ h3 {
   gap: 18px;
 }
 
-.goals {
-  grid-column: 1 / -1;
-}
-
-.recipe-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.recipe-list li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 14px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.recipe-list li:last-child {
-  border-bottom: none;
-}
-
-.recipe-list .name {
-  font-weight: 700;
-}
-
-.recipe-list .name small {
-  margin-left: 8px;
-  font-weight: 400;
-  color: var(--comment);
-}
-
-.recipe-list .price {
-  color: var(--string);
-  font-weight: 700;
-  text-align: right;
-}
-
-.recipe-list .meter {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.recipe-list .meter .comment {
-  font-size: 12px;
-}
-
-.upgrade-list {
+.info-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1519,24 +1494,45 @@ h3 {
   gap: 12px;
 }
 
-.upgrade-list li {
+.info-list li {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 2px 12px;
   align-items: center;
 }
 
-.upgrade-list b {
+.info-list b {
   font-size: 14.5px;
 }
 
-.upgrade-list small {
+.info-list small {
   grid-column: 1;
   font-size: 13px;
   color: var(--muted);
 }
 
-.upgrade-list .lvl {
+/* Specials: a name with the ingredients it takes. */
+.special-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.special-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.special-list .needs {
+  display: flex;
+  gap: 8px;
+}
+
+.info-list .lvl {
   grid-row: 1 / 3;
   grid-column: 2;
   padding: 4px 10px;
@@ -1566,8 +1562,11 @@ h3 {
   list-style: none;
   margin: 0;
   padding: 0;
-  columns: 2;
-  column-gap: 32px;
+}
+
+.goal-list .more {
+  padding-left: 30px;
+  color: var(--comment);
 }
 
 .goal-list li {

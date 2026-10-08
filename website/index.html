@@ -127,6 +127,7 @@
         <div class="stat reveal"><b data-count="8">8</b><span>hats</span></div>
         <div class="stat reveal"><b data-count="6">6</b><span>pets</span></div>
         <div class="stat reveal"><b data-count="24">24</b><span>recipes</span></div>
+        <div class="stat reveal"><b data-count="12">12</b><span>secret recipes</span></div>
         <div class="stat reveal"><b data-count="14">14</b><span>themes</span></div>
         <div class="stat reveal"><b>∞</b><span>slop</span></div>
       </section>
@@ -214,8 +215,8 @@
             <p class="cmd" data-type>❯ ls ~/kitchens</p>
             <h2 class="reveal">Six kitchens, <span class="accent">all a little bit alive.</span></h2>
             <p class="section-lead reveal">
-              Start at home and save up for a food truck, a ship's galley, a castle or a space station. Each one has
-              its own regulars: birds, whales, pigeons, a dragon who drops by.
+              Start at home and save up for a food truck or a ship's galley. Each one has its own regulars, and the
+              rest you'll have to unlock to see.
             </p>
           </div>
 
@@ -240,7 +241,8 @@
             <p class="cmd" data-type>❯ wardrobe --try-on</p>
             <h2 class="reveal">Dress for the slop <span class="accent">you want.</span></h2>
             <p class="section-lead reveal">
-              Eight hats, from a beanie to a crown. Six pets to adopt, name, paint and pet. Try a few on.
+              Eight hats and six pets to adopt, name, paint and pet. Here are a few to try on; the fancy ones you
+              earn.
             </p>
           </div>
 
@@ -275,30 +277,36 @@
             <p class="cmd" data-type>❯ cat recipes.md</p>
             <h2 class="reveal">From thin gruel <span class="accent">to Michelin slop.</span></h2>
             <p class="section-lead reveal">
-              Tuned on real Claude Code transcripts: a heavy day sells a dish every hour or two, buys a bigger pot within
-              days, and works towards a Michelin star over about a month.
+              Fill the pot, sell the dish, buy a bigger pot. Then pick specials, fill orders and hunt down secret
+              recipes. A heavy Claude Code day sells a dish every hour or two.
             </p>
           </div>
 
           <div class="progress-grid">
-            <div class="panel recipes reveal">
-              <div class="panel-head"><span class="prompt">❯</span> recipes <span class="comment"># slop to fill → sells for</span></div>
-              <ol class="recipe-list" id="recipe-list"></ol>
+            <div class="panel reveal">
+              <div class="panel-head"><span class="prompt">❯</span> recipes --specials <span class="comment"># 18 to cook</span></div>
+              <ul class="special-list" id="special-list"></ul>
+              <p>Pick a special and the pantry pays for it in ingredients. It sells for more, and keeps cooking while the pantry lasts.</p>
             </div>
 
             <div class="side">
               <div class="panel reveal">
-                <div class="panel-head"><span class="prompt">❯</span> upgrades</div>
-                <ul class="upgrade-list" id="upgrade-list"></ul>
+                <div class="panel-head"><span class="prompt">❯</span> orders <span class="comment"># fill themselves, new ones daily</span></div>
+                <ul class="info-list" id="order-list"></ul>
               </div>
-              <div class="panel stars reveal">
-                <div class="panel-head"><span class="prompt">❯</span> michelin --sell-restaurant</div>
-                <div class="star-row" id="star-row" aria-hidden="true"></div>
-                <p>
-                  Sell eight dishes from the Michelin pot, then sell the whole restaurant for a star. Each star is
-                  <b>×0.5 more slop, forever</b>. Money and upgrades start over; kitchens, hats, pets and the pantry stay.
-                </p>
+              <div class="panel reveal">
+                <div class="panel-head"><span class="prompt">❯</span> cookbook <span class="comment"># 12 secrets, no spoilers</span></div>
+                <ul class="info-list" id="secret-list"></ul>
               </div>
+            </div>
+
+            <div class="panel stars reveal">
+              <div class="panel-head"><span class="prompt">❯</span> michelin --sell-restaurant</div>
+              <div class="star-row" id="star-row" aria-hidden="true"></div>
+              <p>
+                Cook enough Michelin slop and sell the whole restaurant for a star: <b>more slop, forever</b>. Money and
+                upgrades start over; everything you've collected stays.
+              </p>
             </div>
 
             <div class="panel goals reveal">

@@ -441,37 +441,15 @@ button.row {
   padding: max(3px, 1vmin) var(--gap);
 }
 
-/* Recipe list: a comment-style header per pot size; specials list their ingredients under the name. */
-.row.group {
-  padding-top: calc(var(--gap) * 1.6);
-  border-bottom: none;
-  color: var(--comment);
-  font-style: italic;
-  font-size: var(--text-small);
-}
-
+/* A name with a line of detail under it (recipes, orders). */
 .recipe {
   display: flex;
   flex-direction: column;
   gap: 0.8vmin;
 }
 
-.recipe.end {
-  align-items: flex-end;
-}
-
-.needs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6vmin 3vmin;
-  font-size: var(--text-small);
-}
-
-.needs .icon {
-  gap: 1vmin;
-}
-
-.needs .short {
+.needs .short,
+.recipe .tag {
   color: var(--prompt);
 }
 
@@ -484,6 +462,20 @@ button.row {
   place-items: center;
   flex: none;
   font-size: var(--text-small);
+}
+
+/* Comment-style notes under a list. */
+.notes {
+  margin-top: var(--gap);
+  color: var(--comment);
+  font-style: italic;
+  font-size: var(--text-small);
+}
+
+.modal .notes p {
+  margin: 0 0 0.8vmin;
+  padding-left: 2ch;
+  text-indent: -2ch;
 }
 
 .hint {
@@ -665,7 +657,8 @@ button:focus {
 
 .segments {
   display: flex;
-  gap: 1vmin;
+  align-items: center;
+  gap: 1.6vmin;
 }
 
 .row .segments .box {

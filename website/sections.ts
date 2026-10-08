@@ -7,12 +7,18 @@ import {
   HATS,
   INGREDIENTS,
   KITCHENS,
+  needsOf,
+  ORDER_BONUS,
+  orderText,
   PET_COLOURS,
   PETS,
   pick,
   RECIPES,
-  UPGRADES,
+  SECRETS,
+  SPECIALS,
+  type IngredientId,
   type KitchenId,
+  type Order,
   type PetId,
 } from "../src/data.ts";
 import { PetWalker } from "../src/pet.ts";
@@ -22,6 +28,21 @@ import { $, bar, clickPoint, el, money, num, onceVisible, reducedMotion, setText
 
 /** Called after a theme change, to redraw pictures that are not live. */
 export const refreshers: (() => void)[] = [];
+
+/** Kitchens, hats and pets on show; the rest are left to unlock in the game. */
+const SHOWN_KITCHENS: KitchenId[] = ["home", "truck", "galley"];
+const SHOWN_HATS = ["toque", "beanie", "pirate"];
+const SHOWN_PETS: PetId[] = ["cat", "dog"];
+
+/** A dashed placeholder for the items left to unlock, in place of a tab or shop card. */
+const locked = (className: string, count: number) =>
+  el("div", { class: `${className} locked`, "aria-label": `${count} more to unlock in the game` }, el("span", { class: "mystery" }, "?"), el("span", { class: "label" }, `+${count} more`));
+
+const ingredientIcon = (id: IngredientId) => {
+  const canvas = thumbnail(9, 7, [], (px) => px.sprite(INGREDIENT_SPRITES[id], 0, 0), true);
+  fitCrisp(canvas, 22, 18);
+  return canvas;
+};
 
 /** A stage whose pet wanders about on its own. */
 function walkingPet(stage: Stage, id: PetId, asleep = () => false) {
@@ -53,17 +74,13 @@ export function howItWorks() {
   const list = $("#tool-list");
   const rows = INGREDIENTS.map((ingredient) => {
     const button = el("button", { "aria-label": `${ingredient.tools}: ${ingredient.name}` });
-    const icon = () => thumbnail(9, 7, [], (px) => px.sprite(INGREDIENT_SPRITES[ingredient.id], 0, 0), true);
-    let canvas = icon();
+    let canvas = ingredientIcon(ingredient.id);
     button.append(canvas, el("span", {}, ingredient.name), el("span", { class: "tool" }, ingredient.tools));
-    const scale = () => fitCrisp(canvas, 22, 18);
     refreshers.push(() => {
-      const next = icon();
+      const next = ingredientIcon(ingredient.id);
       canvas.replaceWith(next);
       canvas = next;
-      scale();
     });
-    scale();
     list.append(el("li", {}, button));
     return { ingredient, button };
   });
@@ -140,13 +157,10 @@ export function howItWorks() {
 
 // ---------------------------------------------------------------- Kitchens
 
-const KITCHEN_INFO: Record<KitchenId, { blurb: string; hat: string; pet: PetId }> = {
+const KITCHEN_INFO: Partial<Record<KitchenId, { blurb: string; hat: string; pet: PetId }>> = {
   home: { blurb: "Where it all begins. Wainscoting, a kettle, a window onto a tree, and a mouse who thinks nobody's noticed.", hat: "toque", pet: "cat" },
   truck: { blurb: "Hatch up, queue forming. Cars roll past, customers wave, and a pigeon has opinions about the awning.", hat: "beanie", pet: "dog" },
-  cabin: { blurb: "Logs on the fire and snow at the window. Sparks crackle, and sometimes a deer wanders by to watch.", hat: "viking", pet: "capybara" },
-  galley: { blurb: "Below deck with the barrels and the rope. Gulls outside the portholes, and a whale who keeps checking in.", hat: "pirate", pet: "duck" },
-  castle: { blurb: "Torches, banners and hanging hams. Mind the window: the dragon drops by more often than you'd like.", hat: "crown", pet: "frog" },
-  space: { blurb: "Zero-gravity slop. Blinking consoles, twinkling stars, the odd comet, and an astronaut drifting past.", hat: "tophat", pet: "snail" },
+  galley: { blurb: "Below deck with the barrels and the rope. Gulls outside the portholes, and a whale who keeps checking in.", hat: "pirate", pet: "cat" },
 };
 const DWELL_S = 9;
 
@@ -165,7 +179,8 @@ export function kitchens() {
   let petFrame = walkingPet(stage, "cat");
   let throwWait = 2;
 
-  const buttons = KITCHENS.map((kitchen, i) => {
+  const shown = KITCHENS.filter((k) => SHOWN_KITCHENS.includes(k.id));
+  const buttons = shown.map((kitchen, i) => {
     const picture = () => {
       const canvas = thumbnail(96, 56, [HATS[0].colour, PET_COLOURS[1], kitchen.accent], (px) => {
         const scene = new Pixels(SIZE, SIZE);
@@ -199,6 +214,7 @@ export function kitchens() {
     tabs.append(button);
     return button;
   });
+  tabs.append(locked("kitchen-tab", KITCHENS.length - shown.length));
   const timers = buttons.map((b) => $(".timer", b));
 
   // Arrow keys move between tabs, as in any tab list.
@@ -206,7 +222,7 @@ export function kitchens() {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
-    select((current + step + KITCHENS.length) % KITCHENS.length, true);
+    select((current + step + shown.length) % shown.length, true);
     buttons[current].focus();
   });
 
@@ -215,8 +231,8 @@ export function kitchens() {
     if (index !== current || byUser) stage.dissolve();
     current = index;
     dwell = 0;
-    const kitchen = KITCHENS[index];
-    const info = KITCHEN_INFO[kitchen.id];
+    const kitchen = shown[index];
+    const info = KITCHEN_INFO[kitchen.id]!;
     stage.scene = { ...stage.scene, kitchen: kitchen.id, hat: info.hat, ingredients: [] };
     petFrame = walkingPet(stage, info.pet);
     buttons.forEach((b, i) => {
@@ -240,7 +256,7 @@ export function kitchens() {
     }
     if (!auto) return;
     // The bar under the current tab follows the time until the next kitchen, and stops when it does.
-    if ((dwell += dt) >= DWELL_S) select((current + 1) % KITCHENS.length);
+    if ((dwell += dt) >= DWELL_S) select((current + 1) % shown.length);
     timers[current].style.transform = `scaleX(${dwell / DWELL_S})`;
   };
   select(0);
@@ -308,7 +324,7 @@ export function wardrobe() {
     return { button, draw };
   };
 
-  const hats = HATS.map((hat, i) =>
+  const hats = HATS.filter((h) => SHOWN_HATS.includes(h.id)).map((hat, i) =>
     card(
       () => thumbnail(PORTRAIT.width, PORTRAIT.height, [hat.colour], (px) => composePortrait(px, hat.id), true),
       [60, 72],
@@ -323,11 +339,11 @@ export function wardrobe() {
       },
     ),
   );
-  hatCards.append(...hats.map((h) => h.button));
+  hatCards.append(...hats.map((h) => h.button), locked("card", HATS.length - hats.length));
   choose(hats.map((h) => h.button), 0);
 
   let petId: PetId = "cat";
-  const pets = PETS.map((pet, i) =>
+  const pets = PETS.filter((p) => SHOWN_PETS.includes(p.id)).map((pet, i) =>
     card(
       () => thumbnail(PET_PORTRAIT.width, PET_PORTRAIT.height, [HATS[0].colour, stage.pet], (px) => composePetPortrait(px, pet.id), true),
       [84, 64],
@@ -344,7 +360,7 @@ export function wardrobe() {
       },
     ),
   );
-  petCards.append(...pets.map((p) => p.button));
+  petCards.append(...pets.map((p) => p.button), locked("card", PETS.length - pets.length));
   choose(pets.map((p) => p.button), 0);
 
   const paints = PET_COLOURS.map((colour, i) =>
@@ -382,39 +398,39 @@ const STAR: string[] = [
   ".##...##.",
 ];
 
+/** A few specials, orders and cookbook hints as a taste; the full lists are left for the game. */
+const SAMPLE_SPECIALS = ["shell", "diff", "casserole", "risotto"];
+const SAMPLE_ORDERS: Order[] = [
+  { kind: "recipe", recipe: "casserole" },
+  { kind: "ingredient", ingredient: "chilli", count: 40 },
+  { kind: "variety", count: 6 },
+];
+const SAMPLE_SECRETS = ["haystack", "midnight", "mysterypie"];
+
 export function progression() {
-  const list = $("#recipe-list");
-  const meters = RECIPES.map((recipe) => {
-    const meter = el("span", { class: "bar" }, bar(0, 16));
-    list.append(
-      el(
-        "li",
-        {},
-        el("span", { class: "name" }, recipe.name, el("small", {}, `pot size ${recipe.potSize}`)),
-        el("span", { class: "price" }, money(recipe.slop * recipe.pricePerSlop)),
-        el("span", { class: "meter" }, meter, el("span", { class: "comment" }, `${num(recipe.slop)} slop`)),
+  const specials = $("#special-list");
+  const drawSpecials = () =>
+    specials.replaceChildren(
+      ...SPECIALS.filter((r) => SAMPLE_SPECIALS.includes(r.id)).map((recipe) =>
+        el(
+          "li",
+          {},
+          el("b", {}, recipe.name),
+          el("span", { class: "needs" }, ...needsOf(recipe).map(([id]) => ingredientIcon(id))),
+        ),
       ),
     );
-    return meter;
-  });
-  // Bars show each pot's size on a log scale, so the jump from gruel to Michelin reads at a glance.
-  const size = (slop: number) => Math.log(slop / 2_000) / Math.log(RECIPES.at(-1)!.slop / 2_000);
-  onceVisible(list, async () => {
-    for (const [i, meter] of meters.entries()) {
-      const target = size(RECIPES[i].slop);
-      for (let step = 1; step <= 16; step++) {
-        meter.textContent = bar((target * step) / 16, 16);
-        await sleep(16);
-      }
-    }
-  });
+  drawSpecials();
+  refreshers.push(drawSpecials);
 
-  const upgrades = $("#upgrade-list");
-  for (const upgrade of UPGRADES) {
-    upgrades.append(
-      el("li", {}, el("b", {}, upgrade.name), el("small", {}, upgrade.description), el("span", { class: "lvl" }, `lv 1 → ${upgrade.max}`)),
-    );
-  }
+  $("#order-list").append(
+    ...SAMPLE_ORDERS.map((order) => el("li", {}, orderText(order), el("span", { class: "lvl" }, `×${ORDER_BONUS[order.kind]}`))),
+  );
+  $("#secret-list").append(
+    ...SECRETS.filter((s) => SAMPLE_SECRETS.includes(s.id)).map((secret) =>
+      el("li", {}, el("b", {}, "???"), el("small", {}, secret.hint)),
+    ),
+  );
 
   const stars = $("#star-row");
   const drawStars = () =>
@@ -431,20 +447,21 @@ export function progression() {
   onceVisible(stars, () => stars.classList.add("in"));
 
   const goals = $("#goal-list");
-  const items = GOALS.map(({ text }) => {
+  const items = GOALS.slice(0, 6).map(({ text }) => {
     const li = el("li", {}, el("span", { class: "check" }), text);
     goals.append(li);
     return li;
   });
+  goals.append(el("li", { class: "more" }, `…and ${GOALS.length - items.length} more`));
   const count = $("#goal-count");
-  const done = 9;
-  count.textContent = `# 0/${items.length}`;
+  const done = 4;
+  count.textContent = `# 0/${GOALS.length}`;
   onceVisible(goals, async () => {
     for (let i = 0; i < done; i++) {
       await sleep(260);
       items[i].classList.add("done");
       $(".check", items[i]).textContent = "✓";
-      count.textContent = `# ${i + 1}/${items.length}`;
+      count.textContent = `# ${i + 1}/${GOALS.length}`;
     }
   });
 }
