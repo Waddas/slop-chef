@@ -178,13 +178,13 @@ export function drawFigure(px: Pixels, x: number, y: number, hat: string, eyesCl
 }
 
 /** Size of the buffer `composePortrait` draws into: the tallest hat plus the chef's head and shoulders. */
-export const PORTRAIT = { width: CHEF[0].length + 2, height: 24 };
+const TALLEST_HAT = Math.max(...Object.values(HAT_SPRITES).map((h) => h.length));
+export const PORTRAIT = { width: CHEF[0].length + 2, height: TALLEST_HAT + 15 };
 
 /** The chef's head and shoulders, for the hat shop. */
 export function composePortrait(px: Pixels, hat: string) {
   px.clear();
-  const tallestHat = Math.max(...Object.values(HAT_SPRITES).map((h) => h.length));
-  drawFigure(px, 1, tallestHat + 1, hat, false);
+  drawFigure(px, 1, TALLEST_HAT + 1, hat, false);
 }
 
 function drawIngredients(px: Pixels, s: SceneState) {

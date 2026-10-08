@@ -43,7 +43,7 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
   - `canvas.ts` — blit (palette: theme paper/ink + hat/pet/kitchen accents), thumbnails, crisp sizing.
   - `audio.ts` — Web Audio (CC0 WAVs in `public/sounds`, credits there).
   - `art/` — `pixels.ts` (palette-indexed buffer, sprite grid format), `sprites.ts`, `pets.ts`,
-    `kitchens.ts` (6 kitchens + panorama wings + occasional events), `scene.ts` (composition, hit tests).
+    `kitchens.ts` (14 kitchens + panorama wings + occasional events), `scene.ts` (composition, hit tests).
 - `website/` — the marketing site, its own Vite root. Draws every scene live with the game's renderer
   (`src/art`, `canvas.ts`, `themes.ts`, `data.ts`, `pet.ts`, `audio.ts`, `quips.ts`; nothing from Tauri).
   `stage.ts` (live canvas: crops, cover sizing, faded kitchen, dither dissolve), `demo.ts` (hero: scripted

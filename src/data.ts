@@ -119,7 +119,21 @@ export const upgradeCost = (upgrade: Upgrade, level: number) =>
 export const slopPerToken = (stirLevel: number) => 1 + 0.08 * (stirLevel - 1);
 export const seasoningBonus = (level: number) => 1 + 0.1 * (level - 1);
 
-export type KitchenId = "home" | "truck" | "cabin" | "galley" | "castle" | "space";
+export type KitchenId =
+  | "home"
+  | "truck"
+  | "diner"
+  | "cabin"
+  | "ramen"
+  | "galley"
+  | "tiki"
+  | "train"
+  | "castle"
+  | "manor"
+  | "space"
+  | "lab"
+  | "lair"
+  | "server";
 
 export interface Kitchen {
   id: KitchenId;
@@ -132,10 +146,18 @@ export interface Kitchen {
 export const KITCHENS: readonly Kitchen[] = [
   { id: "home", name: "Home Kitchen", cost: 0, accent: "#7d9a5a" },
   { id: "truck", name: "Food Truck", cost: 5_000, accent: "#b5533c" },
+  { id: "diner", name: "50s Diner", cost: 10_000, accent: "#3fb3a5" },
   { id: "cabin", name: "Mountain Cabin", cost: 20_000, accent: "#c97a3a" },
+  { id: "ramen", name: "Night Ramen Stall", cost: 35_000, accent: "#d8466e" },
   { id: "galley", name: "Ship's Galley", cost: 50_000, accent: "#6f8fa8" },
+  { id: "tiki", name: "Beach Tiki Bar", cost: 100_000, accent: "#e6a23c" },
+  { id: "train", name: "Train Dining Car", cost: 175_000, accent: "#4f9a6a" },
   { id: "castle", name: "Castle Kitchen", cost: 250_000, accent: "#8a3f4f" },
+  { id: "manor", name: "Haunted Manor", cost: 500_000, accent: "#8a7fd0" },
   { id: "space", name: "Space Station", cost: 1_000_000, accent: "#8c7cc4" },
+  { id: "lab", name: "Underwater Lab", cost: 2_000_000, accent: "#2f86c8" },
+  { id: "lair", name: "Volcano Lair", cost: 5_000_000, accent: "#ee5a24" },
+  { id: "server", name: "Server Room", cost: 10_000_000, accent: "#35c46a" },
 ];
 
 export interface Hat {
@@ -149,12 +171,20 @@ export interface Hat {
 export const HATS: readonly Hat[] = [
   { id: "toque", name: "Toque", cost: 0, colour: "#3e302b" },
   { id: "beanie", name: "Beanie", cost: 200, colour: "#b5533c" },
+  { id: "propeller", name: "Propeller Beanie", cost: 500, colour: "#3f86c8" },
   { id: "boater", name: "Straw Boater", cost: 750, colour: "#d6b46a" },
+  { id: "cone", name: "Traffic Cone", cost: 1_000, colour: "#ee6a24" },
   { id: "party", name: "Party Hat", cost: 2_000, colour: "#c76b98" },
+  { id: "duck", name: "Rubber Duck", cost: 3_000, colour: "#f0c43a" },
   { id: "pirate", name: "Tricorn", cost: 5_000, colour: "#3e302b" },
+  { id: "fez", name: "Fez", cost: 8_000, colour: "#c43c3c" },
   { id: "viking", name: "Viking Helmet", cost: 15_000, colour: "#8098b0" },
+  { id: "cowboy", name: "Cowboy Hat", cost: 25_000, colour: "#a8743c" },
   { id: "tophat", name: "Top Hat", cost: 40_000, colour: "#b5533c" },
+  { id: "mushroom", name: "Mushroom Cap", cost: 60_000, colour: "#d24a3a" },
   { id: "crown", name: "Crown", cost: 150_000, colour: "#e0b43c" },
+  { id: "wizard", name: "Wizard Hat", cost: 300_000, colour: "#5a4ab0" },
+  { id: "tinfoil", name: "Tinfoil Hat", cost: 1_000_000, colour: "#a3adb8" },
 ];
 
 const DISH_ADJECTIVES = [
