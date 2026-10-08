@@ -95,22 +95,34 @@ export function appIcon() {
 
 /**
  * macOS menu bar template: the game's line art in black on clear, which the system tints. macOS
- * shows it 18pt tall, so it is 18 rows and each art pixel is a whole point.
+ * shows it 18pt tall, so it is 18 rows and each art pixel is a whole point, drawn 2×2 for Retina.
+ * Each stair step in a line gets a half-tone pixel in its corners, as pixel artists anti-alias by
+ * hand, so it sits with the system's smooth icons and keeps its pixels.
  */
 export function trayIcon() {
-  const HEIGHT = 18;
+  const HEIGHT = 18, SCALE = 2, STEP_ALPHA = 140;
   const { width, height } = figure();
   if (height > HEIGHT) throw new Error(`toque too tall for the tray: ${height} rows`);
   const art = new Pixels(width, HEIGHT);
   drawHead(art, 0, Math.floor((HEIGHT - height) / 2));
+  const ink = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < HEIGHT && art.data[y * width + x] === INK;
+  // A stair step: ink beside and above or below, with the pixel diagonally between them and the two
+  // opposite neighbours clear, so junctions and straight lines stay as they are.
+  const step = (x: number, y: number) =>
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(
+      ([dx, dy]) => ink(x + dx, y) && ink(x, y + dy) && !ink(x + dx, y + dy) && !ink(x - dx, y) && !ink(x, y - dy),
+    );
+  const alpha = (x: number, y: number) => (ink(x, y) ? 255 : step(x, y) ? STEP_ALPHA : 0);
   // Crop the empty columns either side.
-  const used = [...Array(width).keys()].filter((x) => [...Array(HEIGHT).keys()].some((y) => art.data[y * width + x] === INK));
+  const used = [...Array(width).keys()].filter((x) => [...Array(HEIGHT).keys()].some((y) => ink(x, y)));
   const left = used[0], cropped = used.at(-1)! - left + 1;
-  const rgba = new Uint8Array(cropped * HEIGHT * 4);
-  for (let y = 0; y < HEIGHT; y++) {
-    for (let x = 0; x < cropped; x++) if (art.data[y * width + left + x] === INK) rgba.set([0, 0, 0, 255], (y * cropped + x) * 4);
+  const rgba = new Uint8Array(cropped * HEIGHT * SCALE ** 2 * 4);
+  for (let y = 0; y < HEIGHT * SCALE; y++) {
+    for (let x = 0; x < cropped * SCALE; x++) {
+      rgba[(y * cropped * SCALE + x) * 4 + 3] = alpha(left + Math.floor(x / SCALE), Math.floor(y / SCALE));
+    }
   }
-  return png(cropped, HEIGHT, rgba);
+  return png(cropped * SCALE, HEIGHT * SCALE, rgba);
 }
 
 if (import.meta.main) {
