@@ -80,6 +80,10 @@ export interface Look {
 export interface UiHost {
   layout: () => Layout;
   trayMode: () => boolean;
+  /** Whether Codex sessions count; undefined when Codex isn't set up. */
+  codex: () => boolean | undefined;
+  /** Checks again whether Codex is set up; it may have been installed since launch. */
+  findCodex: () => void;
   setTheme: (id: string) => void;
   setTitleBar: (on: boolean) => void;
   preview: (look: Look) => void;
@@ -722,10 +726,13 @@ export class Ui {
     // The layout lives with the tray settings; the page redraws when they change.
     const setLayout = (layout: Layout) => () => invoke("set_panorama", { panorama: layout === "panorama" });
     const setTrayMode = (trayMode: boolean) => () => invoke("set_tray_mode", { trayMode });
+    const setCodex = (codex: boolean) => () => invoke("set_codex", { codex });
+    this.host.findCodex();
     this.open("Settings", () => this.menu(), () => {
       const { volume, ambient } = this.game.save.sound;
       const layout = this.host.layout();
       const trayMode = this.host.trayMode();
+      const codex = this.host.codex();
       const { titleBar } = this.game.save;
       return el(
         "div",
@@ -794,6 +801,13 @@ export class Ui {
           "Bubbling while cooking",
           el("span", { class: "check" }, ambient ? "✓" : ""),
         ),
+        codex !== undefined &&
+          el(
+            "button",
+            { class: "row", onclick: setCodex(!codex) },
+            "Count Codex sessions",
+            el("span", { class: "check" }, codex ? "✓" : ""),
+          ),
         import.meta.env.DEV && this.debugRows(),
       );
     });

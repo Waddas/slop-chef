@@ -1,6 +1,8 @@
+mod codex;
 mod events;
 mod live;
 mod plugin;
+mod tailer;
 mod transcripts;
 mod tray;
 
@@ -21,12 +23,26 @@ pub fn claude_dir(app: &AppHandle) -> Option<PathBuf> {
     }
 }
 
-/// Fires once, when the frontend first listens for events.
-struct FrontendReady(Mutex<Option<mpsc::Sender<()>>>);
+/// Codex's config folder: `CODEX_HOME` when set, otherwise `~/.codex`.
+pub fn codex_dir(app: &AppHandle) -> Option<PathBuf> {
+    match std::env::var_os("CODEX_HOME") {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        _ => app.path().home_dir().ok().map(|home| home.join(".codex")),
+    }
+}
+
+/// Whether Codex is set up here, so its setting is worth showing.
+#[tauri::command]
+fn codex_found(app: AppHandle) -> bool {
+    codex_dir(&app).is_some_and(|dir| dir.is_dir())
+}
+
+/// Fires once, when the frontend first listens for events, for each log source.
+struct FrontendReady(Mutex<Vec<mpsc::Sender<()>>>);
 
 #[tauri::command]
 fn frontend_ready(ready: tauri::State<FrontendReady>) {
-    if let Some(tx) = ready.0.lock().unwrap().take() {
+    for tx in ready.0.lock().unwrap().drain(..) {
         let _ = tx.send(());
     }
 }
@@ -50,7 +66,9 @@ pub fn run() {
             plugin::install_plugin,
             plugin::decline_plugin,
             frontend_ready,
+            codex_found,
             settings,
+            tray::set_codex,
             tray::set_panorama,
             tray::set_pinned,
             tray::set_tray_mode
@@ -72,9 +90,11 @@ pub fn run() {
             }
             plugin::refresh_installed(handle);
             live::start(handle.clone());
-            let (ready_tx, ready_rx) = mpsc::channel();
-            app.manage(FrontendReady(Mutex::new(Some(ready_tx))));
-            transcripts::start(handle.clone(), ready_rx);
+            let (claude_tx, claude_rx) = mpsc::channel();
+            let (codex_tx, codex_rx) = mpsc::channel();
+            app.manage(FrontendReady(Mutex::new(vec![claude_tx, codex_tx])));
+            transcripts::start(handle.clone(), claude_rx);
+            codex::start(handle.clone(), codex_rx);
             Ok(())
         })
         .run(tauri::generate_context!())

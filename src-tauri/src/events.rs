@@ -6,9 +6,10 @@ use tauri::{AppHandle, Emitter};
 pub enum Source {
     Transcript,
     Plugin,
+    Codex,
 }
 
-/// Activity from a Claude session, forwarded to the frontend as the `slop` event.
+/// Activity from a Claude Code or Codex session, forwarded to the frontend as the `slop` event.
 /// `agent` is set when the activity comes from one of the session's subagents.
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]

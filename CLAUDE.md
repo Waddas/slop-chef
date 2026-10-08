@@ -2,8 +2,9 @@
 
 A desktop companion (Tauri v2, macOS + Windows): a pixel-art
 chef stirs a pot of "slop" that fills with the user's Claude Code output tokens. Idle-game loop: recipes →
-money → upgrades, kitchens, hats, pets, Michelin-star prestige. Claude Code only (no claude.ai / browser
-extension — decided).
+money → upgrades, kitchens, hats, pets, Michelin-star prestige. Claude Code, plus OpenAI Codex session logs
+(untested with real Codex, not advertised yet: `.claude/tasks/codex-support.md`). No claude.ai / browser
+extension (decided).
 
 Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 
@@ -21,11 +22,15 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 ## Layout
 
 - `src-tauri/src/`
-  - `lib.rs` — setup, `claude_dir()` (honours `CLAUDE_CONFIG_DIR`), `frontend_ready` (gates transcript catch-up).
-  - `transcripts.rs` — fallback source: tails `<claude dir>/projects/**/*.jsonl`, per-file byte cursors in store.
+  - `lib.rs` — setup, `claude_dir()` (honours `CLAUDE_CONFIG_DIR`), `codex_dir()` (honours `CODEX_HOME`), `frontend_ready`
+    (gates log catch-up).
+  - `tailer.rs` — generic JSONL tailer (watch, per-file byte cursors in store, catch-up) over a `Format` trait.
+  - `transcripts.rs` — Claude fallback source: `<claude dir>/projects/**/*.jsonl`.
+  - `codex.rs` — Codex source: `<codex dir>/sessions/**/rollout-*.jsonl`; maps Codex tool names to Claude's
+    (`exec_command` → Bash, `apply_patch` → Edit, …); unit tests (`cargo test`).
   - `live.rs` — live source: axum on `127.0.0.1:47823/events`, fed by the plugin.
   - `plugin.rs` — install/detect the plugin (`claude plugin marketplace add` + `install`).
-  - `tray.rs` — tray icon + menu, `Settings` (pinned, muted, panorama, trayMode) in store `save.json`; emits
+  - `tray.rs` — tray icon + menu, `Settings` (pinned, muted, panorama, trayMode, codex) in store `save.json`; emits
     `settings`. Floating vs tray mode: left click toggles the window, tray mode anchors it to the icon and hides
     it on blur.
   - `events.rs` — the `slop` event (tokens / tool, with `session` and optional subagent `agent`).
