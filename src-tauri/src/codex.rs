@@ -3,7 +3,8 @@
 //! Codex appends and flushes each item as it happens. The first line is the thread's `session_meta`.
 //! Tokens come from `token_usage_record` (one per model response, Codex 0.153 and later) or, before
 //! that, from changes in the running total of `token_count` events. Tool calls are `response_item`s,
-//! written when the model finishes one. A forked thread's file starts with a copy of its parent's
+//! written when the model finishes one; in code mode (Codex 0.144 and later) the model writes a
+//! script instead, whose tool calls each log an `item_completed` event when they finish. A forked thread's file starts with a copy of its parent's
 //! history, which is skipped.
 
 use std::fs::File;
@@ -51,6 +52,8 @@ impl Format for Codex {
     const CURSORS_KEY: &'static str = "codexCursors";
     const SINCE_KEY: &'static str = "codexSince";
     const NEW_FILES_FROM_SINCE: bool = true;
+    // Codex keeps a thread's log open while the thread is loaded.
+    const POLL: bool = true;
 
     fn is_log(path: &Path) -> bool {
         path.extension().is_some_and(|ext| ext == "jsonl")
@@ -110,6 +113,11 @@ fn read(entry: &Value, thread: &mut Thread, cutoff: Option<&str>, events: &mut V
         }
         "event_msg" => match payload["type"].as_str()? {
             "thread_settings_applied" => thread.copying = false,
+            "item_completed" if counts && !thread.copying => {
+                if let Some((name, command)) = nested_tool(&payload["item"]) {
+                    events.extend(event(thread, |session, agent| SlopEvent::Tool { session, agent, name, command, source: Source::Codex }));
+                }
+            }
             "token_count" if !thread.records => {
                 let total = payload["info"]["total_token_usage"]["output_tokens"].as_u64()?;
                 let previous = thread.total.replace(total);
@@ -173,21 +181,42 @@ fn tool(item: &Value) -> Option<(String, Option<String>)> {
                 "shell" => shell(argv(&args["command"])),
                 // Input to a command already running.
                 "write_stdin" => None,
+                // Code mode: a script whose tool calls are counted as they complete.
+                "exec" if kind == "custom_tool_call" => None,
                 "apply_patch" => Some(("Edit".to_string(), None)),
                 "view_image" => Some(("Read".to_string(), None)),
                 "spawn_agent" => Some(("Agent".to_string(), None)),
-                // MCP namespaces may already carry the `mcp__` prefix and a trailing `__`.
-                _ => match item["namespace"].as_str().map(|n| n.trim_end_matches("__")) {
-                    Some(namespace) if !namespace.is_empty() => {
-                        let server = namespace.strip_prefix("mcp__").unwrap_or(namespace);
-                        Some((format!("mcp__{server}__{name}"), None))
-                    }
-                    _ => Some((name.to_string(), None)),
+                // MCP tools are namespaced `mcp__<server>`, sometimes with a trailing `__`; Codex's own
+                // namespaces (`collaboration`, `clock`) are not MCP.
+                _ => match item["namespace"].as_str().and_then(|n| n.strip_prefix("mcp__")) {
+                    Some(server) => Some((format!("mcp__{}__{name}", server.trim_end_matches("__")), None)),
+                    None => Some((name.to_string(), None)),
                 },
             }
         }
         _ => None,
     }
+}
+
+/// A tool call made by a code-mode script (its id starts `exec-`), from its `item_completed` event.
+/// Direct calls also have these events, but are counted from their `response_item`.
+fn nested_tool(item: &Value) -> Option<(String, Option<String>)> {
+    if !item["id"].as_str()?.starts_with("exec-") {
+        return None;
+    }
+    let name = match item["type"].as_str()? {
+        "CommandExecution" => return Some(("Bash".to_string(), argv(&item["command"]).as_deref().map(command_line))),
+        "FileChange" => "Edit".to_string(),
+        "ImageView" => "Read".to_string(),
+        "McpToolCall" => format!("mcp__{}__{}", item["server"].as_str()?, item["tool"].as_str()?),
+        "Extension" => match item["kind"].as_str()? {
+            "web.search" => "WebSearch".to_string(),
+            // `clock.sleep` is `sleep` when called directly.
+            kind => kind.rsplit('.').next().unwrap_or(kind).to_string(),
+        },
+        _ => return None,
+    };
+    Some((name, None))
 }
 
 /// A command given as arguments: the script of `bash -lc <script>`, otherwise the arguments joined.
@@ -301,7 +330,7 @@ mod tests {
             call("update_plan", json!({})),
             line("2026-10-08T17:32:00.000Z", "response_item", json!({ "type": "custom_tool_call", "name": "apply_patch", "input": "*** Begin Patch", "call_id": "c" })),
             line("2026-10-08T17:32:00.000Z", "response_item", json!({ "type": "local_shell_call", "status": "completed", "action": { "type": "exec", "command": ["bash", "-lc", "pwd"] } })),
-            line("2026-10-08T17:32:00.000Z", "response_item", json!({ "type": "function_call", "name": "search", "namespace": "docs", "arguments": "{}", "call_id": "c" })),
+            line("2026-10-08T17:32:00.000Z", "response_item", json!({ "type": "function_call", "name": "sleep", "namespace": "clock", "arguments": "{}", "call_id": "c" })),
             line("2026-10-08T17:32:00.000Z", "response_item", json!({ "type": "function_call", "name": "fetch", "namespace": "mcp__web__", "arguments": "{}", "call_id": "c" })),
             line("2026-10-08T17:32:00.000Z", "response_item", json!({ "type": "web_search_call", "status": "completed" })),
             line("2026-10-08T17:32:00.000Z", "response_item", json!({ "type": "message", "role": "assistant", "content": [] })),
@@ -320,9 +349,41 @@ mod tests {
                 plain("update_plan"),
                 plain("Edit"),
                 bash("pwd"),
-                plain("mcp__docs__search"),
+                plain("sleep"),
                 plain("mcp__web__fetch"),
                 plain("WebSearch"),
+            ]
+        );
+    }
+
+    #[test]
+    fn counts_code_mode_tool_calls_as_they_complete() {
+        let script = json!({ "type": "custom_tool_call", "name": "exec", "input": "await tools.exec_command({cmd:\"ls\"})", "call_id": "c" });
+        let done = |item: Value| line("2026-10-08T17:32:00.000Z", "event_msg", json!({ "type": "item_completed", "thread_id": ID, "item": item }));
+        let lines = [
+            meta(json!({})),
+            line("2026-10-08T17:32:00.000Z", "response_item", script),
+            done(json!({ "type": "CommandExecution", "id": "exec-1", "command": ["/bin/zsh", "-lc", "rg foo\nls"], "source": "unified_exec_startup" })),
+            done(json!({ "type": "FileChange", "id": "exec-2", "changes": {} })),
+            done(json!({ "type": "ImageView", "id": "exec-3", "path": "file:///a.png" })),
+            done(json!({ "type": "McpToolCall", "id": "exec-4", "server": "codex_app", "tool": "open_in_codex" })),
+            done(json!({ "type": "Extension", "id": "exec-5", "kind": "web.search" })),
+            done(json!({ "type": "Extension", "id": "exec-6", "kind": "image_gen.generation" })),
+            done(json!({ "type": "Reasoning", "id": "rs_1" })),
+            // A direct call's item, already counted from its response_item.
+            done(json!({ "type": "CommandExecution", "id": "call_1", "command": ["/bin/zsh", "-lc", "pwd"] })),
+        ];
+        let (_, events) = run(&lines, None);
+        let plain = |n: &str| (n.to_string(), None);
+        assert_eq!(
+            tools(&events),
+            vec![
+                ("Bash".to_string(), Some("rg foo".to_string())),
+                plain("Edit"),
+                plain("Read"),
+                plain("mcp__codex_app__open_in_codex"),
+                plain("WebSearch"),
+                plain("generation"),
             ]
         );
     }

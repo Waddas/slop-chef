@@ -46,6 +46,10 @@ impl Format for Claude {
         path.extension().is_some_and(|ext| ext == "jsonl")
     }
 
+    fn enabled(&self, app: &AppHandle) -> bool {
+        crate::tray::load_settings(app).claude
+    }
+
     /// Counts an assistant line and returns its timestamp.
     fn handle_line(
         &self,

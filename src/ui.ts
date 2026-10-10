@@ -80,8 +80,10 @@ export interface Look {
 export interface UiHost {
   layout: () => Layout;
   trayMode: () => boolean;
-  /** Whether Codex sessions count; undefined when Codex isn't set up. */
-  codex: () => boolean | undefined;
+  /** Whether Claude Code and Codex sessions count. */
+  sources: () => { claude: boolean; codex: boolean };
+  /** Whether Codex is set up here, so its setting is worth showing. */
+  codexFound: () => boolean;
   /** Checks again whether Codex is set up; it may have been installed since launch. */
   findCodex: () => void;
   setTheme: (id: string) => void;
@@ -726,13 +728,13 @@ export class Ui {
     // The layout lives with the tray settings; the page redraws when they change.
     const setLayout = (layout: Layout) => () => invoke("set_panorama", { panorama: layout === "panorama" });
     const setTrayMode = (trayMode: boolean) => () => invoke("set_tray_mode", { trayMode });
-    const setCodex = (codex: boolean) => () => invoke("set_codex", { codex });
+    const setSources = (change: { claude?: boolean; codex?: boolean }) => () => invoke("set_sources", change);
     this.host.findCodex();
     this.open("Settings", () => this.menu(), () => {
       const { volume, ambient } = this.game.save.sound;
       const layout = this.host.layout();
       const trayMode = this.host.trayMode();
-      const codex = this.host.codex();
+      const { claude, codex } = this.host.sources();
       const { titleBar } = this.game.save;
       return el(
         "div",
@@ -801,11 +803,17 @@ export class Ui {
           "Bubbling while cooking",
           el("span", { class: "check" }, ambient ? "✓" : ""),
         ),
-        codex !== undefined &&
+        el(
+          "button",
+          { class: "row", onclick: setSources({ claude: !claude }) },
+          "Count Claude Code",
+          el("span", { class: "check" }, claude ? "✓" : ""),
+        ),
+        this.host.codexFound() &&
           el(
             "button",
-            { class: "row", onclick: setCodex(!codex) },
-            "Count Codex sessions",
+            { class: "row", onclick: setSources({ codex: !codex }) },
+            "Count Codex",
             el("span", { class: "check" }, codex ? "✓" : ""),
           ),
         import.meta.env.DEV && this.debugRows(),

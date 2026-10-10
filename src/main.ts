@@ -40,6 +40,7 @@ interface Settings {
   muted: boolean;
   panorama: boolean;
   trayMode: boolean;
+  claude: boolean;
   codex: boolean;
 }
 /** Smallest card height, in CSS pixels. */
@@ -65,8 +66,8 @@ let layout: Layout = "square";
 let pinned = true;
 /** Tray mode: the window opens from the tray icon, anchored to it, without a title bar. */
 let trayMode = false;
-/** Whether Codex sessions count, and whether Codex is set up here to show that setting. */
-let codex = true;
+/** Whether Claude Code and Codex sessions count, and whether Codex is set up here to show its setting. */
+let sources = { claude: true, codex: true };
 let codexFound = false;
 /** Shop items shown in place of the chosen ones while previewing them. */
 let preview: Look = {};
@@ -74,7 +75,8 @@ const activePet = () => preview.pet ?? game.save.pets.active;
 const ui = new Ui(game, sounds, {
   layout: () => layout,
   trayMode: () => trayMode,
-  codex: () => (codexFound ? codex : undefined),
+  sources: () => sources,
+  codexFound: () => codexFound,
   findCodex: async () => {
     codexFound = await invoke<boolean>("codex_found");
     ui.refresh();
@@ -344,7 +346,7 @@ async function main() {
   await listen<Settings>("settings", ({ payload }) => {
     sounds.configure(game.save.sound, payload.muted);
     pinned = payload.pinned;
-    codex = payload.codex;
+    sources = { claude: payload.claude, codex: payload.codex };
     if (payload.trayMode !== trayMode) applyTitleBar(() => (trayMode = payload.trayMode));
     const next = payload.panorama ? "panorama" : "square";
     if (next !== layout) applyLayout(next);
@@ -356,7 +358,7 @@ async function main() {
   layout = settings.panorama ? "panorama" : "square";
   pinned = settings.pinned;
   trayMode = settings.trayMode;
-  codex = settings.codex;
+  sources = { claude: settings.claude, codex: settings.codex };
   document.body.dataset.layout = layout;
   document.body.dataset.titleBar = String(showTitleBar());
   appWindow.setSize(windowSize(layout, pixelScale()));

@@ -19,6 +19,7 @@ use crate::events::{emit, SlopEvent};
 use crate::STORE_PATH;
 
 const SAVE_EVERY: Duration = Duration::from_secs(1);
+const POLL_EVERY: Duration = Duration::from_secs(1);
 
 /// One tool's log format.
 pub trait Format: Send + 'static {
@@ -31,6 +32,9 @@ pub trait Format: Send + 'static {
     /// A file first seen while running only counts lines newer than `since`, so one moved away and back
     /// isn't counted again. Only for formats that timestamp lines when they're written.
     const NEW_FILES_FROM_SINCE: bool = false;
+    /// Also check known files for growth every `POLL_EVERY`, for writers that keep a log open: macOS
+    /// reports their appends only when the file is closed.
+    const POLL: bool = false;
 
     fn is_log(path: &Path) -> bool;
 
@@ -112,14 +116,28 @@ pub fn start<F: Format>(app: AppHandle, root: PathBuf, format: F, ready: mpsc::R
         tailer.catch_up(&root);
         tailer.save();
 
-        for path in rx {
-            if F::is_log(&path) {
-                let new = F::NEW_FILES_FROM_SINCE && !tailer.files.contains_key(&path);
-                let cutoff = new.then(|| tailer.since.clone());
-                tailer.read_new(&path, cutoff.as_deref(), false);
-                if tailer.last_save.elapsed() >= SAVE_EVERY {
-                    tailer.save();
+        let mut last_poll = Instant::now();
+        // Read since the last save, so lines read just after one are saved once the second is up.
+        let mut unsaved = false;
+        loop {
+            let read = match rx.recv_timeout(POLL_EVERY) {
+                Ok(path) if F::is_log(&path) => {
+                    let new = F::NEW_FILES_FROM_SINCE && !tailer.files.contains_key(&path);
+                    let cutoff = new.then(|| tailer.since.clone());
+                    tailer.read_new(&path, cutoff.as_deref(), false);
+                    true
                 }
+                Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => false,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            };
+            let polled = F::POLL && last_poll.elapsed() >= POLL_EVERY && {
+                last_poll = Instant::now();
+                tailer.poll()
+            };
+            unsaved |= read || polled;
+            if unsaved && tailer.last_save.elapsed() >= SAVE_EVERY {
+                tailer.save();
+                unsaved = false;
             }
         }
     });
@@ -168,6 +186,20 @@ impl<F: Format> Tailer<F> {
                 }
             }
         }
+    }
+
+    /// Reads every known file that has grown. Returns whether any had.
+    fn poll(&mut self) -> bool {
+        let grown: Vec<PathBuf> = self
+            .files
+            .iter()
+            .filter(|(path, f)| std::fs::metadata(path).is_ok_and(|m| m.len() > f.cursor.offset + f.partial.len() as u64))
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in &grown {
+            self.read_new(path, None, false);
+        }
+        !grown.is_empty()
     }
 
     fn save(&mut self) {

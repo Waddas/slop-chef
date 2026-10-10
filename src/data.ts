@@ -218,17 +218,17 @@ export const SHELL_TOOLS = ["Bash", "PowerShell"];
 /** Programs (lower case) by ingredient, including PowerShell cmdlets and aliases. */
 const SHELL: Partial<Record<IngredientId, string[]>> = {
   chilli: ["grep", "rg", "find", "fd", "ls", "which", "tree", "select-string", "sls", "get-childitem", "gci", "dir"],
-  potato: ["cat", "head", "tail", "less", "awk", "wc", "jq", "diff", "sed", "get-content", "gc", "type"],
+  potato: ["cat", "head", "tail", "less", "nl", "awk", "wc", "jq", "diff", "sed", "get-content", "gc", "type"],
   onion: ["mkdir", "cp", "mv", "rm", "touch", "chmod", "tee", "ln", "set-content", "add-content", "out-file", "new-item"],
   fish: ["curl", "wget", "invoke-webrequest", "iwr", "invoke-restmethod", "irm"],
   herb: ["git", "gh"],
 };
 
-/** Sorts a shell command by the program it runs, past any leading `cd …&&` and `VAR=value`. */
+/** Sorts a shell command by the program it runs, past any leading `cd …&&`, `pwd &&` and `VAR=value`. */
 function shellIngredient(command: string): IngredientId {
   const line = command
     .split("\n")[0]
-    .replace(/^(\s*cd\s+[^&;]*(&&|;))+/, "")
+    .replace(/^(\s*(cd\s+[^&;]*|pwd\s*)(&&|;))+/, "")
     .replace(/^\s*(\w+=\S*\s+)+/, "")
     .trim();
   const program = line.split(/[\s;]+/)[0].split(/[/\\]/).pop()!.toLowerCase().replace(/\.exe$/, "");

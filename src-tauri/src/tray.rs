@@ -30,13 +30,15 @@ pub struct Settings {
     pub panorama: bool,
     /// Tray mode: the window shows only from the tray icon, anchored to it, instead of floating.
     pub tray_mode: bool,
-    /// Counts Codex sessions as well as Claude Code's.
+    /// Counts Claude Code sessions.
+    pub claude: bool,
+    /// Counts Codex sessions.
     pub codex: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { pinned: true, muted: false, panorama: false, tray_mode: false, codex: true }
+        Self { pinned: true, muted: false, panorama: false, tray_mode: false, claude: true, codex: true }
     }
 }
 
@@ -123,10 +125,12 @@ pub fn set_tray_mode(app: AppHandle, window: WebviewWindow, tray_mode: bool) {
     update(&app, &window, Settings { tray_mode, ..load_settings(&app) });
 }
 
-/// Turns counting Codex sessions on or off from the app's settings.
+/// Turns counting Claude Code or Codex sessions on or off from the app's settings; `None` leaves one as is.
 #[tauri::command]
-pub fn set_codex(app: AppHandle, window: WebviewWindow, codex: bool) {
-    update(&app, &window, Settings { codex, ..load_settings(&app) });
+pub fn set_sources(app: AppHandle, window: WebviewWindow, claude: Option<bool>, codex: Option<bool>) {
+    let current = load_settings(&app);
+    let (claude, codex) = (claude.unwrap_or(current.claude), codex.unwrap_or(current.codex));
+    update(&app, &window, Settings { claude, codex, ..current });
 }
 
 /// The tray icon's left click: hides the window when it shows, otherwise shows it, in tray mode

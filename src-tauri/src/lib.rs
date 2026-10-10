@@ -68,7 +68,7 @@ pub fn run() {
             frontend_ready,
             codex_found,
             settings,
-            tray::set_codex,
+            tray::set_sources,
             tray::set_panorama,
             tray::set_pinned,
             tray::set_tray_mode

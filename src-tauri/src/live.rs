@@ -134,6 +134,10 @@ async fn receive(State(live): State<Live>, headers: HeaderMap, Json(batch): Json
         }
     }
 
+    // Turned off: still tracked, so the transcript tailer keeps skipping these sessions.
+    if !crate::tray::load_settings(&live.app).claude {
+        return StatusCode::NO_CONTENT;
+    }
     for (name, command) in tools {
         let tool = SlopEvent::Tool {
             session: batch.session.clone(),

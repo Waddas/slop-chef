@@ -15,8 +15,8 @@
       {
         "label": "main",
         "title": "Slop Chef",
-        "width": 320,
-        "height": 320,
+        "width": 348,
+        "height": 376,
         "minWidth": 160,
         "minHeight": 160,
         "transparent": true,
