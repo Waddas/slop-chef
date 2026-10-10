@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Slop Chef — your Claude Code tokens, slow-cooked</title>
+    <title>Slop Chef — your Claude Code and Codex tokens, slow-cooked</title>
     <meta
       name="description"
-      content="A pixel-art desktop companion for Claude Code. Every token Claude writes fills the chef's pot; tool calls become ingredients and subagents turn up as sous-chefs. For macOS and Windows."
+      content="A pixel-art desktop companion for Claude Code and Codex. Every token your agent writes fills the chef's pot; tool calls become ingredients and subagents turn up as sous-chefs. For macOS and Windows."
     />
     <meta property="og:title" content="Slop Chef" />
-    <meta property="og:description" content="Claude writes. The chef cooks. A pixel-art desktop companion for Claude Code." />
+    <meta property="og:description" content="Your agent writes. The chef cooks. A pixel-art desktop companion for Claude Code and Codex." />
     <meta name="theme-color" content="#1e1f22" />
     <link rel="icon" type="image/png" href="data:," />
     <link rel="stylesheet" href="./style.css" />
@@ -50,13 +50,13 @@
       <header id="top" class="hero">
         <div class="wrap hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow reveal"><span class="prompt">❯</span> a desktop companion for Claude Code</p>
+            <p class="eyebrow reveal"><span class="prompt">❯</span> a desktop companion for Claude Code and Codex</p>
             <h1 class="sr-only">Slop Chef</h1>
             <canvas id="wordmark" class="wordmark reveal" aria-hidden="true"></canvas>
-            <p class="tagline reveal">Claude writes.<br /><span class="accent">The chef cooks.</span></p>
+            <p class="tagline reveal">Your agent writes.<br /><span class="accent">The chef cooks.</span></p>
             <p class="lead reveal">
               A tiny pixel-art chef lives on your desktop and stirs a pot that fills with every token Claude Code
-              writes. Tool calls become ingredients, subagents clock in as sous-chefs, and every dish you sell
+              or Codex writes. Tool calls become ingredients, subagents clock in as sous-chefs, and every dish you sell
               pays for hats, pets and fancier kitchens.
             </p>
             <div class="cta-row reveal">
@@ -66,7 +66,7 @@
               </a>
               <a class="btn big" href="#how">See how it works</a>
             </div>
-            <p class="fine reveal"><span class="comment"># macOS &amp; Windows · works with Claude Code · runs entirely on your machine</span></p>
+            <p class="fine reveal"><span class="comment"># macOS &amp; Windows · works with Claude Code &amp; Codex · runs locally</span></p>
           </div>
 
           <div class="hero-visual reveal">
@@ -139,8 +139,8 @@
             <p class="cmd" data-type>❯ slop-chef --explain</p>
             <h2 class="reveal">It runs on tokens. <span class="accent">Yours.</span></h2>
             <p class="section-lead reveal">
-              Slop Chef listens to Claude Code and turns what it's doing into kitchen chaos. No setup beyond a
-              one-click plugin, and nothing to do but code.
+              Slop Chef listens to Claude Code and Codex and turns what they're doing into kitchen chaos. No setup
+              beyond a one-click plugin, and nothing to do but code.
             </p>
           </div>
 
@@ -149,7 +149,7 @@
               <div class="tile-art"><canvas id="art-tokens"></canvas></div>
               <div class="tile-text">
                 <h3><span class="key">tokens</span> → slop</h3>
-                <p>Every output token Claude writes, thinking included, pours into the pot. Fill it up and the dish sells itself.</p>
+                <p>Every output token your agent writes, thinking included, pours into the pot. Fill it up and the dish sells itself.</p>
                 <div class="mini-bar"><span class="bar" id="tokens-bar"></span> <span class="comment" id="tokens-count"></span></div>
               </div>
             </article>
@@ -177,7 +177,7 @@
               <div class="tile-art"><canvas id="art-rush"></canvas></div>
               <div class="tile-text">
                 <h3><span class="key">3 sessions</span> → rush hour</h3>
-                <p>Run three Claude Code sessions at once and the fire roars. The chef stirs faster and every token makes ×1.25 slop.</p>
+                <p>Run three sessions at once and the fire roars. The chef stirs faster and every token makes ×1.25 slop.</p>
               </div>
             </article>
 
@@ -185,7 +185,7 @@
               <div class="tile-art"><canvas id="art-nap"></canvas></div>
               <div class="tile-text">
                 <h3><span class="key">idle</span> → nap</h3>
-                <p>When Claude goes quiet, so does the kitchen. The fire dies down and the chef dozes off. So does the cat.</p>
+                <p>When your agent goes quiet, so does the kitchen. The fire dies down and the chef dozes off. So does the cat.</p>
               </div>
             </article>
 
@@ -278,7 +278,7 @@
             <h2 class="reveal">From thin gruel <span class="accent">to Michelin slop.</span></h2>
             <p class="section-lead reveal">
               Fill the pot, sell the dish, buy a bigger pot. Then pick specials, fill orders and hunt down secret
-              recipes. A heavy Claude Code day sells a dish every hour or two.
+              recipes. A heavy day of coding sells a dish every hour or two.
             </p>
           </div>
 
@@ -408,7 +408,7 @@
             <li class="step reveal">
               <span class="step-n">03</span>
               <h3>Code as usual</h3>
-              <p>That's it. Use Claude Code the way you always do and the pot starts to bubble. Skip the plugin and the chef reads your session transcripts instead.</p>
+              <p>That's it. Use Claude Code the way you always do and the pot starts to bubble. Skip the plugin and the chef reads your session transcripts instead. Codex needs no plugin: the chef picks up its sessions on his own.</p>
             </li>
           </ol>
         </div>
@@ -428,19 +428,24 @@
               <p>
                 The plugin sends the app counts and names: how much Claude wrote, how many tokens it used and which
                 tools it called, tagged by session, plus the first line of shell commands to pick their ingredient.
-                Never what Claude writes. It only talks to <code>127.0.0.1</code> on your own machine. No account, no
-                cloud, no analytics.
+                Never what Claude writes. It only talks to <code>127.0.0.1</code> on your own machine. Codex sessions are
+                read from its logs on your disk the same way, and nothing leaves your machine. No account, no cloud, no
+                analytics.
               </p>
             </div>
           </div>
           <div class="faq-list" id="faq-list">
             <details class="reveal">
               <summary>Does it cost me tokens?</summary>
-              <p>No. Slop Chef only listens. It never calls Claude, so your usage and limits are untouched.</p>
+              <p>No. Slop Chef only listens. It never calls Claude or Codex, so your usage and limits are untouched.</p>
             </details>
             <details class="reveal">
               <summary>Which Claude apps does it work with?</summary>
               <p>Claude Code: the CLI, and the Code tab of the Claude desktop app, running locally on your machine. Chats on claude.ai and cloud sessions aren't counted.</p>
+            </details>
+            <details class="reveal">
+              <summary>Does it work with Codex?</summary>
+              <p>Yes. The chef reads the session logs that Codex (the app or the CLI) keeps in <code>~/.codex</code>, so there's no plugin to install. Tool calls become ingredients and subagents sous-chefs, just like Claude Code's. Turn Claude Code or Codex off any time under Settings.</p>
             </details>
             <details class="reveal">
               <summary>What if I don't install the plugin?</summary>
@@ -456,7 +461,7 @@
             </details>
             <details class="reveal">
               <summary>Is there sound?</summary>
-              <p>A gentle boil while Claude works, the odd ladle clank, a plop for each ingredient and coins when a dish sells. Three volume levels, or off.</p>
+              <p>A gentle boil while your agent works, the odd ladle clank, a plop for each ingredient and coins when a dish sells. Three volume levels, or off.</p>
             </details>
             <details class="reveal">
               <summary>What is slop, exactly?</summary>
@@ -482,7 +487,7 @@
               <span>Download for Windows</span>
             </a>
           </div>
-          <p class="fine reveal"><span class="comment"># needs Claude Code · plugin included</span></p>
+          <p class="fine reveal"><span class="comment"># needs Claude Code or Codex · plugin included</span></p>
         </div>
         <div class="final-scene"><div class="stage cover" id="final-stage"><canvas role="img" aria-label="The chef asleep in his kitchen"></canvas></div></div>
       </section>
@@ -496,8 +501,8 @@
         </div>
         <p class="footer-credits">
           Sounds CC0 by Kenney, TinyWorlds and BMacZero. Type set in JetBrains Mono (OFL).<br />
-          Slop Chef is an independent project, not affiliated with or endorsed by Anthropic. Claude and Claude Code
-          are trademarks of Anthropic.
+          Slop Chef is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. Claude and
+          Claude Code are trademarks of Anthropic; Codex is a trademark of OpenAI.
         </p>
       </div>
     </footer>

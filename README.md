@@ -1,7 +1,7 @@
 # Slop Chef
 
 A pixel-art desktop companion for macOS and Windows. A chef stirs a pot of slop that fills as Claude Code
-writes: every output token adds slop, tool calls throw in ingredients, and subagents turn up as sous-chefs.
+or Codex writes: every output token adds slop, tool calls throw in ingredients, and subagents turn up as sous-chefs.
 Sell dishes, buy upgrades, unlock kitchens, hats and pets, and earn Michelin stars.
 
 ## Running
@@ -12,7 +12,9 @@ pnpm tauri dev
 ```
 
 On first launch the app offers to install its Claude Code plugin, which streams output live. Without it, the
-app reads Claude Code's session transcripts instead (updates arrive when each message finishes).
+app reads Claude Code's session transcripts instead (updates arrive when each message finishes). Codex needs
+no plugin: the app reads its session logs in `~/.codex/sessions` (or `$CODEX_HOME`). Either source can be
+turned off in Settings.
 
 ## Website
 
