@@ -3,7 +3,7 @@
 A desktop companion (Tauri v2, macOS + Windows): a pixel-art
 chef stirs a pot of "slop" that fills with the user's Claude Code output tokens. Idle-game loop: recipes →
 money → upgrades, kitchens, hats, pets, Michelin-star prestige. Claude Code, plus OpenAI Codex session logs
-(tested with Codex Desktop 0.153; not advertised yet: `.claude/tasks/codex-support.md`). No claude.ai / browser
+(tested with Codex Desktop 0.153; not advertised yet; debugging: `.claude/skills/codex-logs`). No claude.ai / browser
 extension (decided).
 
 Active work and history: `.claude/tasks/slop-chef.md` (read it first).
