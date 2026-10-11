@@ -903,7 +903,7 @@ code {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 12px;
   padding: 56px 0 72px;
 }
@@ -2044,6 +2044,14 @@ h3 {
   gap: 10px;
 }
 
+.footer-brand a {
+  text-decoration: none;
+}
+
+.footer-brand a:hover {
+  color: var(--ink);
+}
+
 .footer-brand img {
   border-radius: 7px;
 }
@@ -2122,9 +2130,16 @@ h3 {
     grid-column: span 2;
   }
 
+  /* Four, then three centred beneath. */
   .stats {
-    grid-template-columns: repeat(3, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     row-gap: 28px;
+  }
+
+  .stat {
+    flex: 0 0 calc((100% - 3 * 12px) / 4);
   }
 
   .steps {

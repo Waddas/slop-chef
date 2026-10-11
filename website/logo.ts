@@ -19,8 +19,8 @@ const LETTER = 5 * CELL;
 const SPACING = 5;
 const WORD_GAP = 12;
 const HAT = HAT_SPRITES.toque;
-/** Room above the letters for the toque on the O, and around them for the outline and shadow. */
-const TOP = HAT.length + 1;
+/** Room above the letters for the toque, which rests on the O's outline, and around them for the outline and shadow. */
+const TOP = HAT.length + 2;
 const PAD = 2;
 /** Depth of the extrusion under the letters. */
 const DEPTH = 2;
@@ -93,7 +93,7 @@ export class Wordmark {
     const ox = this.hatX - LETTER / 2;
     px.rect(ox + CELL + 1, TOP + CELL + 1, 3 * CELL - 2, 5 * CELL - 2, PAPER);
     // The O is a face: toque on top, two dot eyes looking towards the P.
-    px.sprite(HAT, Math.round(this.hatX - HAT[0].length / 2), TOP - HAT.length + 1);
+    px.sprite(HAT, Math.round(this.hatX - HAT[0].length / 2), TOP - HAT.length - 1);
     const ey = TOP + 10;
     for (const ex of [ox + 10, ox + 13]) {
       if (blink) px.rect(ex - 1, ey + 1, 2, 1, INK);
