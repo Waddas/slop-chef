@@ -1,4 +1,5 @@
 mod codex;
+mod cursor;
 mod events;
 mod live;
 mod plugin;
@@ -65,6 +66,9 @@ pub fn run() {
             plugin::plugin_status,
             plugin::install_plugin,
             plugin::decline_plugin,
+            cursor::cursor_status,
+            cursor::set_cursor,
+            cursor::decline_cursor,
             frontend_ready,
             codex_found,
             settings,
@@ -89,6 +93,7 @@ pub fn run() {
                 window.show()?;
             }
             plugin::refresh_installed(handle);
+            cursor::refresh_installed(handle);
             live::start(handle.clone());
             let (claude_tx, claude_rx) = mpsc::channel();
             let (codex_tx, codex_rx) = mpsc::channel();

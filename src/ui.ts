@@ -44,6 +44,13 @@ export interface PluginStatus {
   live: boolean;
 }
 
+export interface CursorStatus {
+  /** Cursor is set up here, so its setting is worth showing. */
+  found: boolean;
+  installed: boolean;
+  declined: boolean;
+}
+
 const number = new Intl.NumberFormat();
 export const formatMoney = (amount: number) => `$${number.format(Math.floor(amount))}`;
 export const formatNumber = (n: number) => number.format(Math.floor(n));
@@ -86,6 +93,10 @@ export interface UiHost {
   codexFound: () => boolean;
   /** Checks again whether Codex is set up; it may have been installed since launch. */
   findCodex: () => void;
+  /** Whether Cursor is set up here and has our hooks. */
+  cursor: () => CursorStatus;
+  /** Checks Cursor's hooks again, then redraws the page. */
+  findCursor: () => void;
   setTheme: (id: string) => void;
   setTitleBar: (on: boolean) => void;
   preview: (look: Look) => void;
@@ -730,6 +741,11 @@ export class Ui {
     const setTrayMode = (trayMode: boolean) => () => invoke("set_tray_mode", { trayMode });
     const setSources = (change: { claude?: boolean; codex?: boolean }) => () => invoke("set_sources", change);
     this.host.findCodex();
+    this.host.findCursor();
+    const removeCursor = () =>
+      invoke("set_cursor", { enabled: false })
+        .catch((err) => this.open("Cursor", () => this.settings(), () => el("p", {}, `Removing the hooks failed: ${err}`)))
+        .then(() => this.host.findCursor());
     this.open("Settings", () => this.menu(), () => {
       const { volume, ambient } = this.game.save.sound;
       const layout = this.host.layout();
@@ -815,6 +831,13 @@ export class Ui {
             { class: "row", onclick: setSources({ codex: !codex }) },
             "Count Codex",
             el("span", { class: "check" }, codex ? "✓" : ""),
+          ),
+        this.host.cursor().found &&
+          el(
+            "button",
+            { class: "row", onclick: this.host.cursor().installed ? removeCursor : () => this.cursorPrompt(true) },
+            "Count Cursor",
+            el("span", { class: "check" }, this.host.cursor().installed ? "✓" : ""),
           ),
         import.meta.env.DEV && this.debugRows(),
       );
@@ -969,5 +992,36 @@ export class Ui {
     };
     const content = el("div", {}, text, el("div", { class: "actions" }, later, install));
     this.open("Live Cooking", fromStats ? () => this.stats() : undefined, () => content);
+  }
+
+  /** Offers to add our hooks to Cursor; `fromSettings` when opened from the Settings page. */
+  cursorPrompt(fromSettings = false) {
+    const text = el("p", {}, "Add Slop Chef's hooks to Cursor and the chef cooks while Cursor's agent works too.");
+    const later = el("button", { class: "box" }, "Not now");
+    const install = el("button", { class: "box primary" }, "Install");
+    later.onclick = async () => {
+      if (fromSettings) this.settings();
+      else this.close();
+      await invoke("decline_cursor");
+    };
+    install.onclick = async () => {
+      install.disabled = later.disabled = true;
+      text.textContent = "Installing…";
+      try {
+        await invoke("set_cursor", { enabled: true });
+        text.textContent = "Installed. Cursor's agent now feeds the chef, in the app and the agent CLI.";
+        install.hidden = true;
+        later.textContent = "Done";
+        later.onclick = () => (fromSettings ? this.settings() : this.close());
+        this.host.findCursor();
+      } catch (err) {
+        text.textContent = `Install failed: ${err}`;
+        install.textContent = "Retry";
+        install.disabled = false;
+      }
+      later.disabled = false;
+    };
+    const content = el("div", {}, text, el("div", { class: "actions" }, later, install));
+    this.open("Cursor", fromSettings ? () => this.settings() : undefined, () => content);
   }
 }

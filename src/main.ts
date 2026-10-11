@@ -20,7 +20,7 @@ import {
 import { Game } from "./game.ts";
 import { PetWalker } from "./pet.ts";
 import { quip } from "./quips.ts";
-import { formatMoney, formatNumber, Ui, type Look, type PluginStatus } from "./ui.ts";
+import { formatMoney, formatNumber, Ui, type CursorStatus, type Look, type PluginStatus } from "./ui.ts";
 
 type SlopEvent =
   | { kind: "tokens"; session: string; agent: string | null; tokens: number; source: string }
@@ -69,6 +69,7 @@ let trayMode = false;
 /** Whether Claude Code and Codex sessions count, and whether Codex is set up here to show its setting. */
 let sources = { claude: true, codex: true };
 let codexFound = false;
+let cursor: CursorStatus = { found: false, installed: false, declined: false };
 /** Shop items shown in place of the chosen ones while previewing them. */
 let preview: Look = {};
 const activePet = () => preview.pet ?? game.save.pets.active;
@@ -79,6 +80,11 @@ const ui = new Ui(game, sounds, {
   codexFound: () => codexFound,
   findCodex: async () => {
     codexFound = await invoke<boolean>("codex_found");
+    ui.refresh();
+  },
+  cursor: () => cursor,
+  findCursor: async () => {
+    cursor = await invoke<CursorStatus>("cursor_status");
     ui.refresh();
   },
   setTheme: (id) => applyTheme(id),
@@ -367,7 +373,9 @@ async function main() {
   await invoke("frontend_ready");
 
   const status = await invoke<PluginStatus>("plugin_status");
+  cursor = await invoke<CursorStatus>("cursor_status");
   if (!status.installed && !status.declined) ui.plugin();
+  else if (cursor.found && !cursor.installed && !cursor.declined) ui.cursorPrompt();
 
   let last = performance.now();
   const frame = (now: number) => {

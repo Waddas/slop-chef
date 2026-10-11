@@ -3,7 +3,8 @@
 A desktop companion (Tauri v2, macOS + Windows): a pixel-art
 chef stirs a pot of "slop" that fills with the user's Claude Code output tokens. Idle-game loop: recipes →
 money → upgrades, kitchens, hats, pets, Michelin-star prestige. Claude Code, plus OpenAI Codex session logs
-(tested with Codex Desktop 0.153; debugging: `.claude/skills/codex-logs`). No claude.ai / browser
+(tested with Codex Desktop 0.153; debugging: `.claude/skills/codex-logs`) and Cursor hooks (tested with Cursor
+3.24 and `agent` CLI 2026.10.01). No claude.ai / browser
 extension (decided).
 
 Active work and history: `.claude/tasks/slop-chef.md` (read it first).
@@ -30,7 +31,10 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
   - `codex.rs` — Codex source: `<codex dir>/sessions/**/rollout-*.jsonl`; maps Codex tool names to Claude's
     (`exec_command` → Bash, `apply_patch` → Edit, …) and counts code-mode (`exec` script) calls from their
     `item_completed` events; unit tests (`cargo test`).
-  - `live.rs` — live source: axum on `127.0.0.1:47823/events`, fed by the plugin.
+  - `live.rs` — live source: axum on `127.0.0.1:47823/events`, fed by the plugin; `/cursor` takes Cursor hook payloads.
+  - `cursor.rs` — Cursor source: installs/removes our entries in `~/.cursor/hooks.json` (merged with other tools'),
+    maps hook payloads to slop events (tokens from `stop`, tools from `postToolUse*`, subagents by folder); unit
+    tests replay captured hooks from `src-tauri/tests/cursor/`.
   - `plugin.rs` — install/detect the plugin (`claude plugin marketplace add` + `install`).
   - `tray.rs` — tray icon + menu, `Settings` (pinned, muted, panorama, trayMode, claude, codex) in store `save.json`; emits
     `settings`. Floating vs tray mode: left click toggles the window, tray mode anchors it to the icon and hides
@@ -84,5 +88,11 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 - macOS tray click/rect coordinates are physical px at the icon screen's scale while screens are laid out in
   points: position the tray window in logical pixels (see `place_by_icon`).
 - The tray image is embedded with `include_image!`: touch `tray.rs` after regenerating `icons/tray.png`.
+- Cursor's `agent` CLI parses hooks.json as JSON with comments and treats `//` inside strings as a comment, so a
+  command containing `http://` makes it silently run no hooks; hook commands use `127.0.0.1:47823/cursor`.
+- Cursor subagents get no `sessionStart`/`stop` and no link to their parent: a conversation not known to be main
+  is a subagent of the latest active main conversation in the same folder. In `agent -p`, main tool calls share
+  the subagent tell (`generation_id == conversation_id`), so `sessionStart` decides. `agent -p` has no `stop`, so
+  no tokens.
 - The plugin is read from the app data copy (`~/Library/Application Support/dev.slopchef.app/plugin`), refreshed
   at launch; users run `/reload-plugins` to pick up changes.

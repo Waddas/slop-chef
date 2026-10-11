@@ -1,9 +1,11 @@
-//! Live event source: the Claude Code plugin POSTs streamed output here as it is generated.
+//! Live event source: the Claude Code plugin POSTs streamed output here as it is generated, and Cursor's
+//! hooks POST each agent event (see `cursor.rs`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::routing::post;
@@ -11,13 +13,16 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 
+use crate::cursor::Conversations;
 use crate::events::{command_line, emit, SlopEvent, Source};
 
 /// Must match `ENDPOINT` in `plugin/hooks/register.ts`.
-const PORT: u16 = 47823;
+pub const PORT: u16 = 47823;
 /// Rough characters per token, used until the step's real usage arrives.
 const CHARS_PER_TOKEN: u64 = 4;
 const MAX_BODY: usize = 64 * 1024;
+/// Cursor's hooks send whole tool outputs.
+const CURSOR_MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_ID: usize = 128;
 /// Steps are forgotten this long after their last batch; finished ones are kept until then so
 /// late batches are ignored.
@@ -74,15 +79,17 @@ struct Step {
 struct Live {
     app: AppHandle,
     steps: Arc<Mutex<HashMap<String, Step>>>,
+    cursor: Arc<Mutex<Conversations>>,
 }
 
 pub fn start(app: AppHandle) {
     app.manage(PluginSessions::default());
-    let live = Live { app, steps: Arc::default() };
+    let live = Live { app, steps: Arc::default(), cursor: Arc::default() };
     tauri::async_runtime::spawn(async move {
         let router = Router::new()
             .route("/events", post(receive))
             .layer(DefaultBodyLimit::max(MAX_BODY))
+            .route("/cursor", post(receive_cursor).layer(DefaultBodyLimit::max(CURSOR_MAX_BODY)))
             .with_state(live);
         match tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await {
             Ok(listener) => {
@@ -150,6 +157,21 @@ async fn receive(State(live): State<Live>, headers: HeaderMap, Json(batch): Json
     }
     if tokens > 0 {
         emit(&live.app, SlopEvent::Tokens { session: batch.session, agent: batch.agent, tokens, source: Source::Plugin });
+    }
+    StatusCode::NO_CONTENT
+}
+
+/// One Cursor hook event: the JSON Cursor gave the hook on stdin, piped here by `curl`.
+async fn receive_cursor(State(live): State<Live>, headers: HeaderMap, body: Bytes) -> StatusCode {
+    // The raw body needs no JSON content type, so a web page could post it without a CORS preflight; browsers
+    // always send `Origin` on such requests, and curl never does.
+    if !local_host(&headers) || headers.contains_key(header::ORIGIN) {
+        return StatusCode::BAD_REQUEST;
+    }
+    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&body) else { return StatusCode::BAD_REQUEST };
+    let events = live.cursor.lock().unwrap().events(&payload, Instant::now());
+    for event in events {
+        emit(&live.app, event);
     }
     StatusCode::NO_CONTENT
 }
