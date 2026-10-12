@@ -88,7 +88,7 @@ const ui = new Ui(game, sounds, {
     ui.refresh();
   },
   setTheme: (id) => applyTheme(id),
-  setTitleBar: (on) => applyTitleBar(() => game.setTitleBar(on)),
+  setTitleBar: (on, style) => applyTitleBar(() => game.setTitleBar(on, style)),
   preview: (look) => (preview = look),
 });
 const pet = new PetWalker();
@@ -125,6 +125,7 @@ function applyTitleBar(change: () => void) {
   const scale = pixelScale();
   change();
   document.body.dataset.titleBar = String(showTitleBar());
+  document.body.dataset.titleBarStyle = game.save.titleBarStyle;
   appWindow.setSize(windowSize(layout, scale));
 }
 
@@ -367,6 +368,7 @@ async function main() {
   sources = { claude: settings.claude, codex: settings.codex };
   document.body.dataset.layout = layout;
   document.body.dataset.titleBar = String(showTitleBar());
+  document.body.dataset.titleBarStyle = game.save.titleBarStyle;
   appWindow.setSize(windowSize(layout, pixelScale()));
   fitScene();
   // Tokens produced while the app was closed are sent once the page is listening.

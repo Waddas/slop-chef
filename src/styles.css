@@ -127,6 +127,53 @@ body[data-title-bar="true"] #titlebar {
   background: var(--dot-pano);
 }
 
+#titlebar svg {
+  display: none;
+}
+
+/* Windows caption buttons: the title on the left, pin, panorama and close on the right. */
+body[data-title-bar-style="windows"] #titlebar {
+  padding: 0 0 0 12px;
+  gap: 0;
+}
+
+body[data-title-bar-style="windows"] #titlebar span {
+  order: -1;
+  flex: 1;
+  margin-left: 0;
+}
+
+body[data-title-bar-style="windows"] #titlebar .dot {
+  width: 40px;
+  height: 100%;
+  border-radius: 0;
+  background: none;
+  color: var(--chrome-text);
+}
+
+body[data-title-bar-style="windows"] #titlebar .dot:hover {
+  background: color-mix(in srgb, var(--chrome-text) 15%, transparent);
+}
+
+body[data-title-bar-style="windows"] #tb-close {
+  order: 1;
+}
+
+body[data-title-bar-style="windows"] #tb-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+body[data-title-bar-style="windows"] #titlebar svg {
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
 .prompt {
   color: var(--prompt);
 }

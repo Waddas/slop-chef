@@ -106,7 +106,11 @@ export interface Save {
   theme?: string;
   /** Show the terminal title bar with close, pin and panorama buttons. */
   titleBar: boolean;
+  /** Draw the title bar like a macOS or a Windows window. */
+  titleBarStyle: TitleBarStyle;
 }
+
+export type TitleBarStyle = "mac" | "windows";
 
 const newSave = (): Save => ({
   version: SAVE_VERSION,
@@ -140,6 +144,7 @@ const newSave = (): Save => ({
   mostSessions: 0,
   sound: { volume: 2, ambient: true },
   titleBar: true,
+  titleBarStyle: navigator.userAgent.includes("Windows") ? "windows" : "mac",
 });
 
 /** A finished dish: what it sold for and anything that changed the price. */
@@ -572,8 +577,9 @@ export class Game {
     this.dirty = true;
   }
 
-  setTitleBar(on: boolean) {
+  setTitleBar(on: boolean, style: TitleBarStyle) {
     this.save.titleBar = on;
+    this.save.titleBarStyle = style;
     this.dirty = true;
   }
 

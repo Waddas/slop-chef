@@ -35,7 +35,7 @@ import {
   type Order,
   type PetId,
 } from "./data.ts";
-import type { Game, Sale } from "./game.ts";
+import type { Game, Sale, TitleBarStyle } from "./game.ts";
 import { THEMES, themeById } from "./themes.ts";
 
 export interface PluginStatus {
@@ -98,7 +98,7 @@ export interface UiHost {
   /** Checks Cursor's hooks again, then redraws the page. */
   findCursor: () => void;
   setTheme: (id: string) => void;
-  setTitleBar: (on: boolean) => void;
+  setTitleBar: (on: boolean, style: TitleBarStyle) => void;
   preview: (look: Look) => void;
 }
 
@@ -751,7 +751,7 @@ export class Ui {
       const layout = this.host.layout();
       const trayMode = this.host.trayMode();
       const { claude, codex } = this.host.sources();
-      const { titleBar } = this.game.save;
+      const { titleBar, titleBarStyle } = this.game.save;
       return el(
         "div",
         { class: "rows" },
@@ -796,10 +796,23 @@ export class Ui {
         // Tray mode has no title bar.
         !trayMode &&
           el(
-            "button",
-            { class: "row", onclick: this.act(() => this.host.setTitleBar(!titleBar)) },
+            "div",
+            { class: "row" },
             "Title bar",
-            el("span", { class: "check" }, titleBar ? "✓" : ""),
+            el(
+              "span",
+              { class: "segments" },
+              ...([undefined, "mac", "windows"] as const).map((option) =>
+                el(
+                  "button",
+                  {
+                    class: `box${(titleBar ? titleBarStyle : undefined) === option ? " primary" : ""}`,
+                    onclick: this.act(() => this.host.setTitleBar(!!option, option ?? titleBarStyle)),
+                  },
+                  option === "mac" ? "macOS" : option === "windows" ? "Windows" : "Off",
+                ),
+              ),
+            ),
           ),
         el(
           "div",
