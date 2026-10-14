@@ -5,11 +5,13 @@ use serde::{Deserialize, Serialize};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, PhysicalPosition, Rect, WebviewWindow, WindowEvent};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_store::StoreExt;
 
 use crate::STORE_PATH;
 
 const SETTINGS_KEY: &str = "settings";
+const TIP_URL: &str = "https://buymeacoffee.com/builtbybrad";
 /// Where the window floated when tray mode took over, so leaving tray mode puts it back.
 const FLOATING_POSITION_KEY: &str = "floatingPosition";
 /// Transparent border around the card for its shadow, in logical pixels; matches `MARGIN` in main.ts.
@@ -201,6 +203,12 @@ pub fn hide_on_blur(app: &AppHandle, window: &WebviewWindow) {
     });
 }
 
+/// Opens the tip page in the default browser.
+#[tauri::command]
+pub fn open_tip(app: AppHandle) {
+    let _ = app.opener().open_url(TIP_URL, None::<&str>);
+}
+
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let settings = load_settings(app);
     let pinned = CheckMenuItem::with_id(app, "pinned", "Pin on top", true, settings.pinned, None::<&str>)?;
@@ -215,9 +223,10 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         tray_mode: tray_mode.clone(),
         recentre: recentre.clone(),
     });
+    let tip = MenuItem::with_id(app, "tip", "Tip the chef…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&tray_mode, &pinned, &panorama, &muted, &separator, &recentre, &quit])?;
+    let menu = Menu::with_items(app, &[&tray_mode, &pinned, &panorama, &muted, &separator, &recentre, &tip, &quit])?;
 
     // macOS tints a monochrome template to suit the menu bar; other platforms show the app icon.
     #[cfg(target_os = "macos")]
@@ -244,6 +253,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             let Some(window) = app.get_webview_window("main") else { return };
             match event.id.as_ref() {
                 "quit" => app.exit(0),
+                "tip" => open_tip(app.clone()),
                 "recentre" => {
                     // Also undoes a hide (title bar) or minimise, which leave no other way back.
                     let _ = window.unminimize();

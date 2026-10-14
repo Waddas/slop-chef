@@ -256,6 +256,7 @@ export class Ui {
       ["Michelin Stars", () => this.michelin()],
       ["Stats", () => this.stats()],
       ["Settings", () => this.settings()],
+      ["Tip the chef", () => invoke("open_tip")],
     ];
     this.open("Menu", undefined, () =>
       el(
