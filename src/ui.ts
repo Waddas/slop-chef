@@ -35,7 +35,7 @@ import {
   type Order,
   type PetId,
 } from "./data.ts";
-import type { Game, Sale, TitleBarStyle } from "./game.ts";
+import type { CatchUp, Game, Sale, TitleBarStyle } from "./game.ts";
 import { THEMES, themeById } from "./themes.ts";
 
 export interface PluginStatus {
@@ -570,6 +570,31 @@ export class Ui {
         "div",
         { class: "rows" },
         ...rows.map(([label, value]) => el("div", { class: "row" }, el("span", {}, label), el("span", {}, value))),
+      );
+    });
+  }
+
+  /** What sessions added while the app was closed. */
+  caughtUp(summary: CatchUp) {
+    this.open("While you were away", undefined, () => {
+      const rows: [string, string][] = [
+        ["Tokens", formatNumber(summary.tokens)],
+        ["Slop", formatNumber(summary.slop)],
+        ["Ingredients", formatNumber(summary.ingredients)],
+        ["Dishes sold", formatNumber(summary.dishes)],
+        ["Earned", formatMoney(summary.earned)],
+      ];
+      if (summary.specials) rows.push(["Specials", formatNumber(summary.specials)]);
+      if (summary.orders) rows.push(["Orders filled", formatNumber(summary.orders)]);
+      return el(
+        "div",
+        {},
+        el("p", { class: "lead" }, "Your sessions kept the kitchen busy."),
+        el(
+          "div",
+          { class: "rows" },
+          ...rows.map(([label, value]) => el("div", { class: "row" }, el("span", {}, label), el("span", {}, value))),
+        ),
       );
     });
   }

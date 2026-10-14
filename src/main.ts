@@ -17,14 +17,10 @@ import {
   type Layout,
   type Recipe,
 } from "./data.ts";
-import { Game } from "./game.ts";
+import { Game, type SlopEvent } from "./game.ts";
 import { PetWalker } from "./pet.ts";
 import { quip } from "./quips.ts";
 import { formatMoney, formatNumber, Ui, type CursorStatus, type Look, type PluginStatus } from "./ui.ts";
-
-type SlopEvent =
-  | { kind: "tokens"; session: string; agent: string | null; tokens: number; source: string }
-  | { kind: "tool"; session: string; agent: string | null; name: string; command: string | null; source: string };
 
 /**
  * Art size of each layout, in scene pixels. The panorama crops the empty wall above the kitchen
@@ -359,7 +355,7 @@ async function main() {
     if (next !== layout) applyLayout(next);
     ui.refresh();
   });
-  sounds.load().catch((err) => console.error("sounds failed to load", err));
+  const soundsLoaded = sounds.load().catch((err) => console.error("sounds failed to load", err));
   wireWindow();
   document.fonts.ready.then(fitCommand);
   layout = settings.panorama ? "panorama" : "square";
@@ -371,14 +367,6 @@ async function main() {
   document.body.dataset.titleBarStyle = game.save.titleBarStyle;
   appWindow.setSize(windowSize(layout, pixelScale()));
   fitScene();
-  // Tokens produced while the app was closed are sent once the page is listening.
-  await invoke("frontend_ready");
-
-  const status = await invoke<PluginStatus>("plugin_status");
-  cursor = await invoke<CursorStatus>("cursor_status");
-  if (!status.installed && !status.declined) ui.plugin();
-  else if (cursor.found && !cursor.installed && !cursor.declined) ui.cursorPrompt();
-
   let last = performance.now();
   const frame = (now: number) => {
     const dt = (now - last) / 1000;
@@ -391,6 +379,18 @@ async function main() {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+
+  // Starts the log sources, which return what sessions did while the app was closed.
+  const away = game.catchUp(await invoke<SlopEvent[]>("frontend_ready"));
+
+  const status = await invoke<PluginStatus>("plugin_status");
+  cursor = await invoke<CursorStatus>("cursor_status");
+  if (!status.installed && !status.declined) ui.plugin();
+  else if (cursor.found && !cursor.installed && !cursor.declined) ui.cursorPrompt();
+  else if (away.dishes > 0) {
+    ui.caughtUp(away);
+    soundsLoaded.then(() => sounds.play("coins"));
+  }
 }
 
 main();

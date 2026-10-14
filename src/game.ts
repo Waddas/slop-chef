@@ -154,6 +154,22 @@ export interface Sale {
   notes: string[];
 }
 
+/** Activity from a Claude Code, Codex or Cursor session, as the backend's `slop` event. */
+export type SlopEvent =
+  | { kind: "tokens"; session: string; agent: string | null; tokens: number; source: string }
+  | { kind: "tool"; session: string; agent: string | null; name: string; command: string | null; source: string };
+
+/** What sessions added while the app was closed. */
+export interface CatchUp {
+  tokens: number;
+  slop: number;
+  ingredients: number;
+  dishes: number;
+  earned: number;
+  specials: number;
+  orders: number;
+}
+
 export interface Ingredient {
   id: IngredientId;
   /** Seconds since it was thrown. */
@@ -260,11 +276,11 @@ export class Game {
   }
 
   /** Slop made per output token, with every bonus applied. */
-  slopPerToken(now = Date.now()) {
+  slopPerToken(now = Date.now(), rush = this.isRush(now)) {
     const s = this.save;
     return (
       slopPerToken(s.upgrades.stir) *
-      (this.isRush(now) ? RUSH_BONUS : 1) *
+      (rush ? RUSH_BONUS : 1) *
       (this.teaActive(now) ? TEA_BONUS : 1) *
       starBonus(s.stars)
     );
@@ -277,12 +293,57 @@ export class Game {
 
   addTool(session: string, tool: string, agent?: string | null, command?: string | null) {
     const now = Date.now();
-    const s = this.save;
     const id = ingredientOf(tool, command ?? undefined);
     this.touch(session, agent);
     this.ingredients.push({ id, age: 0, sous: !!agent });
     this.recentTools = this.recentTools.filter((t) => now - t.at < RECENT_TOOLS_MS);
     this.recentTools.push({ tool, at: now });
+    this.stock(id);
+  }
+
+  /**
+   * Adds what sessions did while the app was closed straight to the save: the chef doesn't react, sales aren't
+   * announced, and the sessions don't count as cooking now.
+   */
+  catchUp(events: SlopEvent[]): CatchUp {
+    const s = this.save;
+    const specialsServed = () => SPECIALS.reduce((sum, r) => sum + (s.served[r.id] ?? 0), 0);
+    const before = {
+      slop: s.lifetimeSlop,
+      dishes: s.dishesServed,
+      earned: s.totalEarned,
+      orders: s.ordersFilled,
+      specials: specialsServed(),
+    };
+    const onSold = this.onSold;
+    this.onSold = undefined;
+    let tokens = 0;
+    let ingredients = 0;
+    for (const event of events) {
+      if (event.kind === "tokens") {
+        tokens += event.tokens;
+        // Sessions active now don't make a rush of what happened earlier.
+        this.pour(event.tokens * this.slopPerToken(Date.now(), false));
+      } else {
+        ingredients += 1;
+        this.stock(ingredientOf(event.name, event.command ?? undefined));
+      }
+    }
+    this.onSold = onSold;
+    return {
+      tokens,
+      slop: s.lifetimeSlop - before.slop,
+      ingredients,
+      dishes: s.dishesServed - before.dishes,
+      earned: s.totalEarned - before.earned,
+      specials: specialsServed() - before.specials,
+      orders: s.ordersFilled - before.orders,
+    };
+  }
+
+  /** Puts an ingredient in the pantry (while the larder has room) and in the dish. */
+  private stock(id: IngredientId) {
+    const s = this.save;
     const stock = s.pantry[id] ?? 0;
     if (stock < this.larder) s.pantry[id] = stock + 1;
     s.dishMix[id] = (s.dishMix[id] ?? 0) + 1;

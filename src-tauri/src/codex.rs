@@ -10,7 +10,6 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -42,7 +41,7 @@ pub struct Thread {
 
 struct Codex;
 
-pub fn start(app: AppHandle, ready: mpsc::Receiver<()>) {
+pub fn start(app: AppHandle, ready: tailer::Ready) {
     let Some(root) = crate::codex_dir(&app).map(|dir| dir.join("sessions")) else { return };
     tailer::start(app, root, Codex, ready);
 }

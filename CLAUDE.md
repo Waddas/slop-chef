@@ -24,7 +24,7 @@ Active work and history: `.claude/tasks/slop-chef.md` (read it first).
 
 - `src-tauri/src/`
   - `lib.rs` — setup, `claude_dir()` (honours `CLAUDE_CONFIG_DIR`), `codex_dir()` (honours `CODEX_HOME`), `frontend_ready`
-    (gates log catch-up).
+    (starts the log sources and returns what they caught up on, which the frontend adds quietly and summarises).
   - `tailer.rs` — generic JSONL tailer (watch, per-file byte cursors in store, catch-up, optional 1s growth
     poll) over a `Format` trait.
   - `transcripts.rs` — Claude fallback source: `<claude dir>/projects/**/*.jsonl`.

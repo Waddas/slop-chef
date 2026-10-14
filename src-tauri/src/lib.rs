@@ -10,6 +10,7 @@ mod tray;
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex};
 
+use events::SlopEvent;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_window_state::StateFlags;
 
@@ -39,13 +40,25 @@ fn codex_found(app: AppHandle) -> bool {
 }
 
 /// Fires once, when the frontend first listens for events, for each log source.
-struct FrontendReady(Mutex<Vec<mpsc::Sender<()>>>);
+struct FrontendReady(Mutex<Vec<mpsc::Sender<mpsc::Sender<Vec<SlopEvent>>>>>);
 
+/// Starts the log sources and returns what they read from while the app was closed.
 #[tauri::command]
-fn frontend_ready(ready: tauri::State<FrontendReady>) {
-    for tx in ready.0.lock().unwrap().drain(..) {
-        let _ = tx.send(());
-    }
+async fn frontend_ready(ready: tauri::State<'_, FrontendReady>) -> Result<Vec<SlopEvent>, ()> {
+    let replies: Vec<_> = ready
+        .0
+        .lock()
+        .unwrap()
+        .drain(..)
+        .filter_map(|tx| {
+            let (reply, caught) = mpsc::channel();
+            tx.send(reply).ok().map(|_| caught)
+        })
+        .collect();
+    let caught = tauri::async_runtime::spawn_blocking(move || {
+        replies.into_iter().flat_map(|caught| caught.recv().unwrap_or_default()).collect()
+    });
+    Ok(caught.await.unwrap_or_default())
 }
 
 #[tauri::command]

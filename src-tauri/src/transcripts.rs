@@ -6,7 +6,6 @@
 //! from the message's characters.
 
 use std::path::Path;
-use std::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -32,7 +31,7 @@ struct Claude {
     app: AppHandle,
 }
 
-pub fn start(app: AppHandle, ready: mpsc::Receiver<()>) {
+pub fn start(app: AppHandle, ready: tailer::Ready) {
     let Some(root) = crate::claude_dir(&app).map(|dir| dir.join("projects")) else { return };
     tailer::start(app.clone(), root, Claude { app }, ready);
 }

@@ -18,6 +18,9 @@ use tauri_plugin_store::StoreExt;
 use crate::events::{emit, SlopEvent};
 use crate::STORE_PATH;
 
+/// Fires once the frontend is listening, with where to send the events read while catching up.
+pub type Ready = mpsc::Receiver<mpsc::Sender<Vec<SlopEvent>>>;
+
 const SAVE_EVERY: Duration = Duration::from_secs(1);
 const POLL_EVERY: Duration = Duration::from_secs(1);
 
@@ -91,8 +94,16 @@ fn now_rfc3339() -> String {
 }
 
 /// Tails `root` once it exists and `ready` fires, which the frontend triggers when it is listening.
-pub fn start<F: Format>(app: AppHandle, root: PathBuf, format: F, ready: mpsc::Receiver<()>) {
+pub fn start<F: Format>(app: AppHandle, root: PathBuf, format: F, ready: Ready) {
     std::thread::spawn(move || {
+        let Ok(reply) = ready.recv() else { return };
+        // A folder that appears later has nothing to catch up on yet.
+        let reply = if root.is_dir() {
+            Some(reply)
+        } else {
+            let _ = reply.send(Vec::new());
+            None
+        };
         while !root.is_dir() {
             std::thread::sleep(Duration::from_secs(10));
         }
@@ -109,12 +120,15 @@ pub fn start<F: Format>(app: AppHandle, root: PathBuf, format: F, ready: mpsc::R
         .expect("log watcher");
         watcher.watch(&root, RecursiveMode::Recursive).expect("watch logs");
 
-        if ready.recv().is_err() {
-            return;
-        }
         let mut tailer = Tailer::load(app, format);
-        tailer.catch_up(&root);
+        let caught = tailer.catch_up(&root);
         tailer.save();
+        match reply {
+            Some(reply) => {
+                let _ = reply.send(caught);
+            }
+            None => caught.into_iter().for_each(|event| emit(&tailer.app, event)),
+        }
 
         let mut last_poll = Instant::now();
         // Read since the last save, so lines read just after one are saved once the second is up.
@@ -124,7 +138,8 @@ pub fn start<F: Format>(app: AppHandle, root: PathBuf, format: F, ready: mpsc::R
                 Ok(path) if F::is_log(&path) => {
                     let new = F::NEW_FILES_FROM_SINCE && !tailer.files.contains_key(&path);
                     let cutoff = new.then(|| tailer.since.clone());
-                    tailer.read_new(&path, cutoff.as_deref(), false);
+                    let events = tailer.read_new(&path, cutoff.as_deref(), false);
+                    events.into_iter().for_each(|event| emit(&tailer.app, event));
                     true
                 }
                 Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => false,
@@ -159,8 +174,9 @@ impl<F: Format> Tailer<F> {
         Tailer { app, format, files, since, launched, last_save: Instant::now() }
     }
 
-    /// Reads what was written while the app was closed.
-    fn catch_up(&mut self, root: &Path) {
+    /// Reads what was written while the app was closed and returns its events.
+    fn catch_up(&mut self, root: &Path) -> Vec<SlopEvent> {
+        let mut caught = Vec::new();
         let since = humantime::parse_rfc3339_weak(&self.since).unwrap_or(SystemTime::now());
         let cutoff = self.since.clone();
         let mut stack = vec![root.to_path_buf()];
@@ -173,11 +189,11 @@ impl<F: Format> Tailer<F> {
                 } else if !F::is_log(&path) {
                     continue;
                 } else if self.files.contains_key(&path) {
-                    self.read_new(&path, None, true);
+                    caught.extend(self.read_new(&path, None, true));
                 } else {
                     let meta = entry.metadata().ok();
                     if meta.as_ref().and_then(|m| m.modified().ok()).is_some_and(|m| m >= since) {
-                        self.read_new(&path, Some(&cutoff), true);
+                        caught.extend(self.read_new(&path, Some(&cutoff), true));
                     } else {
                         let offset = meta.map(|m| m.len()).unwrap_or(0);
                         let cursor = Cursor { offset, state: self.format.skipped(&path) };
@@ -186,6 +202,7 @@ impl<F: Format> Tailer<F> {
                 }
             }
         }
+        caught
     }
 
     /// Reads every known file that has grown. Returns whether any had.
@@ -197,7 +214,8 @@ impl<F: Format> Tailer<F> {
             .map(|(path, _)| path.clone())
             .collect();
         for path in &grown {
-            self.read_new(path, None, false);
+            let events = self.read_new(path, None, false);
+            events.into_iter().for_each(|event| emit(&self.app, event));
         }
         !grown.is_empty()
     }
@@ -212,12 +230,12 @@ impl<F: Format> Tailer<F> {
         store.set(F::SINCE_KEY, self.since.clone());
     }
 
-    /// Counts complete lines appended since the last read. Lines at or before `cutoff` are skipped.
-    fn read_new(&mut self, path: &Path, cutoff: Option<&str>, catching_up: bool) {
+    /// Returns the events for complete lines appended since the last read. Lines at or before `cutoff` are skipped.
+    fn read_new(&mut self, path: &Path, cutoff: Option<&str>, catching_up: bool) -> Vec<SlopEvent> {
         let Ok(mut file) = File::open(path) else {
             // Moved or deleted.
             self.files.remove(path);
-            return;
+            return Vec::new();
         };
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
         let since = self.since.clone();
@@ -229,15 +247,15 @@ impl<F: Format> Tailer<F> {
             cutoff = Some(since);
         }
         if file.seek(SeekFrom::Start(state.cursor.offset + state.partial.len() as u64)).is_err() {
-            return;
+            return Vec::new();
         }
         let mut data = std::mem::take(&mut state.partial);
         if file.read_to_end(&mut data).is_err() {
-            return;
+            return Vec::new();
         }
         let Some(last_newline) = data.iter().rposition(|&b| b == b'\n') else {
             state.partial = data;
-            return;
+            return Vec::new();
         };
         let mut cursor = std::mem::take(&mut state.cursor);
         cursor.offset += last_newline as u64 + 1;
@@ -260,10 +278,10 @@ impl<F: Format> Tailer<F> {
                 self.since = ts;
             }
         }
-        if !events.is_empty() && self.format.enabled(&self.app) {
-            for event in events {
-                emit(&self.app, event);
-            }
+        if events.is_empty() || self.format.enabled(&self.app) {
+            events
+        } else {
+            Vec::new()
         }
     }
 }
