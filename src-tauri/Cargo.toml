@@ -1,8 +1,10 @@
 [package]
 name = "slop-chef"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "A pixel-art chef who cooks your coding agent's output into slop"
+authors = ["Bradley Wadsworth"]
+license = "PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/Waddas/slop-chef"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

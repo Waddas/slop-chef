@@ -1,0 +1,86 @@
+# Pushing a tag like v0.2.0 builds, signs and publishes a release. Besides Tauri's versioned files, each release
+# carries fixed-name copies (SlopChef-macOS.dmg, SlopChef-Windows-setup.exe) that the website links to through
+# releases/latest/download/.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Slop Chef ${GITHUB_REF_NAME#v}" --generate-notes --draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            file: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            name: SlopChef-macOS.dmg
+          - os: windows-latest
+            args: --bundles nsis
+            rust-targets: x86_64-pc-windows-msvc
+            file: src-tauri/target/release/bundle/nsis/*-setup.exe
+            name: SlopChef-Windows-setup.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+
+      - name: Write the App Store Connect key
+        if: runner.os == 'macOS'
+        run: echo "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+
+      - name: Build
+        run: pnpm tauri build ${{ matrix.args }}
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+
+      - name: Upload
+        shell: bash
+        run: |
+          file=$(ls ${{ matrix.file }})
+          cp "$file" "$RUNNER_TEMP/${{ matrix.name }}"
+          gh release upload "$GITHUB_REF_NAME" "$file" "$RUNNER_TEMP/${{ matrix.name }}" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

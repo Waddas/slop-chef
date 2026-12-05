@@ -9,8 +9,12 @@ import { finale, howItWorks, kitchens, modes, progression, refreshers, themes, w
 import { redrawStages, runStages } from "./stage.ts";
 import { $, clickPoint, dishSlug, el, money, onceVisible, reducedMotion, sleep } from "./util.ts";
 
-/** Where the download buttons point once there are releases to download. */
-const RELEASES: Record<"mac" | "windows", string> = { mac: "#download", windows: "#download" };
+/** The latest release's installers, under the fixed names the release workflow gives them. */
+const LATEST = "https://github.com/Waddas/slop-chef/releases/latest/download";
+const RELEASES: Record<"mac" | "windows", string> = {
+  mac: `${LATEST}/SlopChef-macOS.dmg`,
+  windows: `${LATEST}/SlopChef-Windows-setup.exe`,
+};
 const THEME_KEY = "slop-chef-site-theme";
 
 const stored = () => {
@@ -193,6 +197,7 @@ function ticker() {
 /** Platform-aware download buttons. */
 function downloads() {
   const windows = /Windows/i.test(navigator.userAgent);
+  $<HTMLAnchorElement>("[data-download]").href = RELEASES[windows ? "windows" : "mac"];
   if (windows) {
     for (const os of document.querySelectorAll("[data-os]")) os.textContent = "Windows";
     for (const use of document.querySelectorAll(".hero .os-icon use")) use.setAttribute("href", "#i-windows");

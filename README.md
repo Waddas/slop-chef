@@ -28,7 +28,13 @@ pnpm site        # dev server on http://localhost:1430
 pnpm site:build  # static build in website/dist, with relative paths so it can be hosted from any folder
 ```
 
-The download buttons point at `RELEASES` in `website/main.ts`; set the real URLs there once there are releases.
+The download buttons fetch the latest GitHub release's installers (`RELEASES` in `website/main.ts`).
+
+## Releasing
+
+Bump the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then push a tag such as
+`v0.2.0`. The release workflow builds a signed, notarised universal macOS DMG and a Windows installer and publishes
+them with the release.
 
 ## Using it
 
@@ -42,3 +48,8 @@ The download buttons point at `RELEASES` in `website/main.ts`; set the real URLs
 
 - Sounds: CC0 — see `public/sounds/CREDITS.md`.
 - Font: JetBrains Mono, SIL Open Font License — see `public/fonts/OFL.txt`.
+
+## Licence
+
+Source available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you can use, change and share it
+for any noncommercial purpose, but not sell it or use it commercially.
